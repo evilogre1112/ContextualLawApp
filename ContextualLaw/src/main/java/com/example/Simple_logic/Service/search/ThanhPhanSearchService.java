@@ -17,7 +17,8 @@ public class ThanhPhanSearchService {
     private final ThanhPhanSearchScoringService searchScoringService;
     private final RankingService rankingService;
     private final ThanhPhanSearchResultService searchResultService;
-    private  final Bm25Service bm25Service;
+    private final Bm25Service bm25Service;
+    private final QueryNormalizationService queryNormalizationService;
 
     public ThanhPhanSearchService(
             ThanhPhanQueryEmbeddingService queryEmbeddingService,
@@ -25,22 +26,25 @@ public class ThanhPhanSearchService {
             ThanhPhanSearchScoringService searchScoringService,
             RankingService rankingService,
             ThanhPhanSearchResultService searchResultService,
-            Bm25Service bm25Service) {
+            Bm25Service bm25Service,
+            QueryNormalizationService queryNormalizationService) {
         this.queryEmbeddingService = queryEmbeddingService;
         this.candidateSearchService = candidateSearchService;
         this.searchScoringService = searchScoringService;
         this.rankingService = rankingService;
         this.searchResultService = searchResultService;
         this.bm25Service = bm25Service;
+        this.queryNormalizationService = queryNormalizationService;
     }
 
-    // Điều phối tạo embedding, tìm ứng viên, chấm điểm, xếp hạng và dựng kết quả.
+    // Điều phối chuẩn hóa ngầm, tạo embedding, tìm ứng viên, chấm điểm, xếp hạng và dựng kết quả.
     public List<ThanhPhanFullResponse> search(String query, int k) {
-        double[] embeddingTimKiem = queryEmbeddingService.createSearchEmbedding(query);
+        String searchQuery = queryNormalizationService.normalizeForSearch(query);
+        double[] embeddingTimKiem = queryEmbeddingService.createSearchEmbedding(searchQuery);
         ThanhPhanCandidateSearchService.SearchContext context = candidateSearchService.findCandidates(embeddingTimKiem, k);
         ThanhPhanSearchScoringService.ScoringResult scoringResult = searchScoringService.score(context, embeddingTimKiem);
         List<Point> rankingPoints = scoringResult.points();
-        double[] bm25Scores = computeBranchBm25Scores(query, context, scoringResult);
+        double[] bm25Scores = computeBranchBm25Scores(searchQuery, context, scoringResult);
         List<Integer> ranking = rankingService.rankHybrid(rankingPoints, bm25Scores);
 
         return searchResultService.buildResults(k, context, scoringResult, ranking);
