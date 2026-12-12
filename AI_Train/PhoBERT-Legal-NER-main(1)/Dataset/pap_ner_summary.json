@@ -1,0 +1,65 @@
+{
+  "file": "train_data.txt",
+  "total_samples": 142218,
+  "total_tokens": 3222135,
+  "unique_text_samples": 23948,
+  "unique_full_annotated_samples": 23953,
+  "unique_label_and_entity_text_both_columns": 2925,
+  "rows": [
+    {
+      "Nhan": "ĐT",
+      "Ban_dau_cot_4": 52500,
+      "Sau_bo_trung_mau_cot_4": 8032,
+      "Ban_dau_cot_5": 450,
+      "Sau_bo_trung_mau_cot_5": 38,
+      "Ban_dau_ca_hai_cot": 52950,
+      "Sau_bo_trung_mau_ca_hai_cot": 8070
+    },
+    {
+      "Nhan": "CQ",
+      "Ban_dau_cot_4": 48418,
+      "Sau_bo_trung_mau_cot_4": 6698,
+      "Ban_dau_cot_5": 0,
+      "Sau_bo_trung_mau_cot_5": 0,
+      "Ban_dau_ca_hai_cot": 48418,
+      "Sau_bo_trung_mau_ca_hai_cot": 6698
+    },
+    {
+      "Nhan": "NG",
+      "Ban_dau_cot_4": 27642,
+      "Sau_bo_trung_mau_cot_4": 3957,
+      "Ban_dau_cot_5": 0,
+      "Sau_bo_trung_mau_cot_5": 0,
+      "Ban_dau_ca_hai_cot": 27642,
+      "Sau_bo_trung_mau_ca_hai_cot": 3957
+    },
+    {
+      "Nhan": "VBPL",
+      "Ban_dau_cot_4": 23827,
+      "Sau_bo_trung_mau_cot_4": 2870,
+      "Ban_dau_cot_5": 0,
+      "Sau_bo_trung_mau_cot_5": 0,
+      "Ban_dau_ca_hai_cot": 23827,
+      "Sau_bo_trung_mau_ca_hai_cot": 2870
+    },
+    {
+      "Nhan": "SL",
+      "Ban_dau_cot_4": 11060,
+      "Sau_bo_trung_mau_cot_4": 528,
+      "Ban_dau_cot_5": 0,
+      "Sau_bo_trung_mau_cot_5": 0,
+      "Ban_dau_ca_hai_cot": 11060,
+      "Sau_bo_trung_mau_ca_hai_cot": 528
+    },
+    {
+      "Nhan": "TONG",
+      "Ban_dau_cot_4": 163447,
+      "Sau_bo_trung_mau_cot_4": 22085,
+      "Ban_dau_cot_5": 450,
+      "Sau_bo_trung_mau_cot_5": 38,
+      "Ban_dau_ca_hai_cot": 163897,
+      "Sau_bo_trung_mau_ca_hai_cot": 22123
+    }
+  ],
+  "note": "Loại trùng ở cấp MẪU; không loại các thực thể lặp trong những mẫu khác nhau."
+}

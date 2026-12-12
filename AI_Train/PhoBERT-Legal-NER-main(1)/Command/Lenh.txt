@@ -1,0 +1,28 @@
+Lệnh sử dụng phobert CRF
+Train mới trên bộ Dataset gốc, lưu vào thư mục riêng:
+python resume_train.py --model_name_or_path vinai/phobert-base --model_arch crf --data_dir ./Dataset --output_dir ./outputs/phobert_base_crf --epochs 5 --train_batch_size 16 --eval_batch_size 16 --max_seq_length 256 --early_stop 3 --save_every_steps 2000 --overwrite_data
+Resume khi phiên train bị ngắt:
+python resume_train.py --resume_from ./outputs/phobert_base_crf/last_state.pt
+Test:
+python main.py test --data_dir ./Dataset --model_path ./outputs/phobert_base_crf/best_model.pt --batch_size 16 --num_worker 0 --overwrite_data
+Predict:
+python main.py predict --model_path ./outputs/phobert_base_crf/best_model.pt
+2. XLM-R + CRF
+Train mới, lưu vào thư mục riêng:
+python resume_train.py --model_name_or_path FacebookAI/xlm-roberta-base --model_arch crf --data_dir ./Dataset --output_dir ./outputs/xlmr_crf --epochs 5 --train_batch_size 32 --eval_batch_size 16 --max_seq_length 256 --early_stop 3 --save_every_steps 2000 --overwrite_data
+Resume khi phiên train bị ngắt:
+python resume_train.py --resume_from ./outputs/xlmr_crf/last_state.pt
+Test:
+python -c "from vphoberttagger import trainer; from vphoberttagger.models import XlmRobertaCrf; trainer.PhoBertCrf = XlmRobertaCrf; trainer.test()" test --data_dir ./Dataset --model_path ./outputs/xlmr_crf/best_model.pt --batch_size 16 --num_worker 0 --overwrite_data
+Predict:
+python main.py predict --model_path ./outputs/xlmr_crf/best_model.pt
+PhoBERT — không CRF
+Train:
+python resume_train.py --model_name_or_path vinai/phobert-base --model_arch softmax --data_dir ./Dataset --output_dir ./outputs/phobert_softmax --epochs 5 --train_batch_size 16 --eval_batch_size 16 --early_stop 3 --overwrite_data
+Resume:
+python resume_train.py --resume_from ./outputs/phobert_softmax/last_state.pt
+Test:
+python -c "from vphoberttagger import trainer; from vphoberttagger.models import PhoBertSoftmax; trainer.PhoBertCrf = PhoBertSoftmax; trainer.test()" test --data_dir ./Dataset --model_path ./outputs/phobert_softmax/best_model.pt --batch_size 16 --num_worker 0 --overwrite_data
+Predict:
+python -c "from vphoberttagger import predictor; from vphoberttagger.models import PhoBertSoftmax; predictor.MODEL_MAPPING['vinai/phobert-base']['crf'] = PhoBertSoftmax; predictor.tagging()" predict --model_path ./outputs/phobert_softmax/best_model.pt
+

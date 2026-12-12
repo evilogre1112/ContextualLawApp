@@ -1,0 +1,1 @@
+python analyze_pap_ner.py 'train_data(1).txt'

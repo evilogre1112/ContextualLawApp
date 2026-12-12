@@ -1,0 +1,179 @@
+{
+  "file": "xml_data.zip",
+  "n_files": 5031,
+  "unique_content_documents": 5023,
+  "duplicate_documents": 8,
+  "total_entities": 60694,
+  "entities_after_document_dedup": 60674,
+  "distinct_type_and_surface_pairs": 13531,
+  "total_relations_or_missing": 60694,
+  "relations_after_document_dedup": 60674,
+  "nested_open_tags": 1588,
+  "entity_rows": [
+    {
+      "Nhan": "NĐ",
+      "Ban_dau": 22563,
+      "Sau_bo_trung_van_ban": 22552,
+      "Bi_loai": 11,
+      "Noi_dung_thuc_the_phan_biet": 4300
+    },
+    {
+      "Nhan": "L",
+      "Ban_dau": 21208,
+      "Sau_bo_trung_van_ban": 21203,
+      "Bi_loai": 5,
+      "Noi_dung_thuc_the_phan_biet": 2284
+    },
+    {
+      "Nhan": "TT",
+      "Ban_dau": 6971,
+      "Sau_bo_trung_van_ban": 6970,
+      "Bi_loai": 1,
+      "Noi_dung_thuc_the_phan_biet": 3347
+    },
+    {
+      "Nhan": "PL",
+      "Ban_dau": 3985,
+      "Sau_bo_trung_van_ban": 3984,
+      "Bi_loai": 1,
+      "Noi_dung_thuc_the_phan_biet": 721
+    },
+    {
+      "Nhan": "QĐ",
+      "Ban_dau": 3749,
+      "Sau_bo_trung_van_ban": 3747,
+      "Bi_loai": 2,
+      "Noi_dung_thuc_the_phan_biet": 2255
+    },
+    {
+      "Nhan": "BL",
+      "Ban_dau": 949,
+      "Sau_bo_trung_van_ban": 949,
+      "Bi_loai": 0,
+      "Noi_dung_thuc_the_phan_biet": 90
+    },
+    {
+      "Nhan": "NQ",
+      "Ban_dau": 819,
+      "Sau_bo_trung_van_ban": 819,
+      "Bi_loai": 0,
+      "Noi_dung_thuc_the_phan_biet": 294
+    },
+    {
+      "Nhan": "TTLT",
+      "Ban_dau": 358,
+      "Sau_bo_trung_van_ban": 358,
+      "Bi_loai": 0,
+      "Noi_dung_thuc_the_phan_biet": 229
+    },
+    {
+      "Nhan": "HP",
+      "Ban_dau": 92,
+      "Sau_bo_trung_van_ban": 92,
+      "Bi_loai": 0,
+      "Noi_dung_thuc_the_phan_biet": 11
+    }
+  ],
+  "relation_rows": [
+    {
+      "Quan_he": "DaC",
+      "Ban_dau": 27502,
+      "Sau_bo_trung_van_ban": 27501,
+      "Bi_loai": 1
+    },
+    {
+      "Quan_he": "CC",
+      "Ban_dau": 18377,
+      "Sau_bo_trung_van_ban": 18365,
+      "Bi_loai": 12
+    },
+    {
+      "Quan_he": "none",
+      "Ban_dau": 9858,
+      "Sau_bo_trung_van_ban": 9856,
+      "Bi_loai": 2
+    },
+    {
+      "Quan_he": "BTT",
+      "Ban_dau": 1533,
+      "Sau_bo_trung_van_ban": 1531,
+      "Bi_loai": 2
+    },
+    {
+      "Quan_he": "DSD",
+      "Ban_dau": 1359,
+      "Sau_bo_trung_van_ban": 1357,
+      "Bi_loai": 2
+    },
+    {
+      "Quan_he": "HHL",
+      "Ban_dau": 993,
+      "Sau_bo_trung_van_ban": 993,
+      "Bi_loai": 0
+    },
+    {
+      "Quan_he": "HHL1",
+      "Ban_dau": 480,
+      "Sau_bo_trung_van_ban": 479,
+      "Bi_loai": 1
+    },
+    {
+      "Quan_he": "DHD",
+      "Ban_dau": 368,
+      "Sau_bo_trung_van_ban": 368,
+      "Bi_loai": 0
+    },
+    {
+      "Quan_he": "BTT1",
+      "Ban_dau": 218,
+      "Sau_bo_trung_van_ban": 218,
+      "Bi_loai": 0
+    },
+    {
+      "Quan_he": "<missing>",
+      "Ban_dau": 6,
+      "Sau_bo_trung_van_ban": 6,
+      "Bi_loai": 0
+    }
+  ],
+  "duplicate_example_pairs": [
+    [
+      "dataset/10969.xml",
+      "dataset/10971.xml"
+    ],
+    [
+      "dataset/11597.xml",
+      "dataset/11598.xml"
+    ],
+    [
+      "dataset/12487.xml",
+      "dataset/12490.xml"
+    ],
+    [
+      "dataset/3763.xml",
+      "dataset/3766.xml"
+    ],
+    [
+      "dataset/3871.xml",
+      "dataset/3872.xml"
+    ],
+    [
+      "dataset/4962.xml",
+      "dataset/5020.xml"
+    ],
+    [
+      "dataset/8376.xml",
+      "dataset/8383.xml"
+    ],
+    [
+      "dataset/8397.xml",
+      "dataset/8401.xml"
+    ]
+  ],
+  "notes": [
+    "Tính trùng dựa trên nội dung XML sau loại mọi thẻ và chuẩn hóa khoảng trắng.",
+    "Nhãn được đếm bằng thẻ mở regex, kể cả trong XML không hợp lệ.",
+    "Tổng quan hệ có chứa none và <missing>, không phải toàn bộ là quan hệ có nghĩa.",
+    "Nếu muốn so sánh với 61.446 trong luận án, cần xác định phương pháp đếm của tác giả."
+  ]
+}

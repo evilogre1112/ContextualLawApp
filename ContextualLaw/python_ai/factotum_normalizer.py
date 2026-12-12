@@ -26,7 +26,7 @@ def _resolve_model_path() -> Path | None:
         candidates.append(Path(env_path))
     here = Path(__file__).resolve().parent
     candidates.append(here / "models" / "factotum_law.ftm")
-    candidates.append(Path(r"D:\NLP_Analysis\Factotum\output\factotum_law.ftm"))
+    candidates.append(Path(r"C:\Users\hello\ContextualLawApp\Factotum-main\output\factotum_law.ftm"))
     for p in candidates:
         if p.is_file():
             return p
@@ -38,7 +38,7 @@ def _ensure_factotum_import():
         from factotum import Factotum
         return Factotum
     except ImportError:
-        fallback_src = Path(r"D:\NLP_Analysis\Factotum\src")
+        fallback_src = Path(r"C:\Users\hello\ContextualLawApp\Factotum-main\src")
         if fallback_src.is_dir() and str(fallback_src) not in sys.path:
             sys.path.insert(0, str(fallback_src))
             from factotum import Factotum

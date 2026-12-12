@@ -1,16 +1,37 @@
 
-/* ===== TỔNG THỂ ===== */
+/* ==========================================
+   1. CÀI ĐẶT CHUNG
+========================================== */
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  font-family: Arial, Helvetica, sans-serif;
+  background: #f8f5f6;
+  color: #333;
+}
+
 .website {
   min-height: 100vh;
+  display: flex;
+  flex-direction: column;
 }
 
 .container {
+  width: 100%;
   max-width: 1250px;
   margin: 0 auto;
   padding: 28px 20px 50px;
 }
 
-/* ===== HEADER ===== */
+/* ==========================================
+   2. HEADER
+========================================== */
+
 .site-header {
   background: linear-gradient(120deg, #851326, #b51f38);
   color: white;
@@ -36,6 +57,7 @@
   display: grid;
   place-items: center;
   font-size: 32px;
+  flex-shrink: 0;
 }
 
 .brand h1 {
@@ -46,6 +68,7 @@
   background: none;
   box-shadow: none;
   text-align: left;
+  letter-spacing: 1px;
 }
 
 .brand p {
@@ -54,10 +77,13 @@
   letter-spacing: 1px;
 }
 
-/* ===== MENU ===== */
+/* ==========================================
+   3. MENU ĐIỀU HƯỚNG
+========================================== */
+
 .main-nav {
   background: #761225;
-  box-shadow: 0 3px 8px rgba(0,0,0,.12);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12);
 }
 
 .nav-inner {
@@ -71,19 +97,22 @@
   background: transparent;
   color: white;
   border-radius: 0;
-  padding: 17px 20px;
+  padding: 17px 22px;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: bold;
 }
 
 .nav-item:hover,
 .nav-item.active {
-  background: #fff;
+  background: white;
   color: #951a30;
   transform: none;
 }
 
-/* ===== BANNER TÌM KIẾM ===== */
+/* ==========================================
+   4. HERO - TRANG CHỦ
+========================================== */
+
 .hero {
   min-height: 290px;
   border-radius: 9px;
@@ -133,6 +162,7 @@
   box-shadow: none;
   margin: 0;
   padding: 12px;
+  flex: 1;
 }
 
 .home-search input:focus {
@@ -148,11 +178,15 @@
   margin-top: 12px;
 }
 
-/* ===== TRANG CHỦ ===== */
+/* ==========================================
+   5. BỐ CỤC TRANG CHỦ
+========================================== */
+
 .home-layout {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(230px, 1fr);
   gap: 20px;
+  align-items: start;
 }
 
 .card {
@@ -162,7 +196,7 @@
   border-radius: 7px;
   padding: 22px;
   margin-bottom: 20px;
-  box-shadow: 0 3px 12px rgba(0,0,0,.05);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.05);
 }
 
 .card h2 {
@@ -171,6 +205,12 @@
   margin: 0 0 18px;
   padding-bottom: 12px;
   border-bottom: 1px solid #eadadd;
+}
+
+.card h3 {
+  color: #851326;
+  font-size: 16px;
+  margin: 15px 0 10px;
 }
 
 .section-heading {
@@ -195,7 +235,10 @@
   text-align: left;
 }
 
-/* ===== FORM ===== */
+/* ==========================================
+   6. FORM VÀ INPUT
+========================================== */
+
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -210,7 +253,9 @@ label {
   margin-bottom: 14px;
 }
 
-input, textarea {
+input,
+textarea,
+select {
   width: 100%;
   display: block;
   margin-top: 7px;
@@ -219,19 +264,27 @@ input, textarea {
   border-radius: 5px;
   background: white;
   color: #333;
+  font-size: 14px;
+  font-family: inherit;
 }
 
-input:focus, textarea:focus {
+input:focus,
+textarea:focus,
+select:focus {
   outline: none;
   border-color: #a51d32;
-  box-shadow: 0 0 0 3px rgba(165,29,50,.12);
+  box-shadow: 0 0 0 3px rgba(165, 29, 50, 0.12);
 }
 
 textarea {
   resize: vertical;
+  min-height: 80px;
 }
 
-/* ===== BUTTON ===== */
+/* ==========================================
+   7. BUTTON
+========================================== */
+
 button {
   padding: 10px 17px;
   background: #a51d32;
@@ -240,7 +293,8 @@ button {
   border-radius: 5px;
   cursor: pointer;
   font-weight: 600;
-  transition: .2s;
+  font-size: 14px;
+  transition: 0.2s;
 }
 
 button:hover:not(:disabled) {
@@ -248,12 +302,16 @@ button:hover:not(:disabled) {
 }
 
 button:disabled {
-  opacity: .6;
+  opacity: 0.6;
   cursor: not-allowed;
 }
 
 button.secondary {
   background: #64748b;
+}
+
+button.secondary:hover:not(:disabled) {
+  background: #475569;
 }
 
 .btns {
@@ -272,6 +330,112 @@ button.secondary {
 .row input {
   flex: 1;
 }
+
+/* ==========================================
+   8. KẾT QUẢ TÌM KIẾM
+========================================== */
+
+.muted {
+  color: #858585;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.error {
+  color: #b42332;
+  background: #fff0f0;
+  padding: 12px;
+  border-left: 4px solid #b42332;
+  border-radius: 5px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.json {
+  background: #29252a;
+  color: #f8dce1;
+  border-radius: 6px;
+  padding: 16px;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.card p {
+  line-height: 1.6;
+}
+
+.card a {
+  color: #a51d32;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.card a:hover {
+  text-decoration: underline;
+}
+
+/* ==========================================
+   9. BẢNG DỮ LIỆU
+========================================== */
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid #eadadd;
+  border-radius: 6px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  min-width: 650px;
+}
+
+th,
+td {
+  padding: 12px;
+  text-align: left;
+  border-bottom: 1px solid #eee;
+  vertical-align: top;
+  line-height: 1.5;
+}
+
+th {
+  background: #a51d32;
+  color: white;
+  white-space: nowrap;
+}
+
+tbody tr:nth-child(even) {
+  background: #fff7f8;
+}
+
+tbody tr:hover {
+  background: #fce9ec;
+}
+
+/* ==========================================
+   10. PHÂN TRANG
+========================================== */
+
+.pager {
+  justify-content: center;
+  align-items: center;
+  margin-top: 18px;
+}
+
+.pager span {
+  font-size: 14px;
+  color: #555;
+}
+
+/* ==========================================
+   11. DETAILS VÀ ĐƯỜNG KẺ
+========================================== */
 
 details {
   background: #faf5f6;
@@ -293,70 +457,12 @@ hr {
   margin: 20px 0;
 }
 
-/* ===== BẢNG DỮ LIỆU ===== */
-.table-wrap {
-  overflow-x: auto;
-  border: 1px solid #eadadd;
-  border-radius: 6px;
-}
+/* ==========================================
+   12. FOOTER
+========================================== */
 
-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 14px;
-}
-
-th, td {
-  padding: 12px;
-  text-align: left;
-  border-bottom: 1px solid #eee;
-}
-
-th {
-  background: #a51d32;
-  color: white;
-}
-
-tbody tr:nth-child(even) {
-  background: #fff7f8;
-}
-
-tbody tr:hover {
-  background: #fce9ec;
-}
-
-/* ===== KẾT QUẢ ===== */
-.muted {
-  color: #858585;
-  font-size: 14px;
-}
-
-.error {
-  color: #b42332;
-  background: #fff0f0;
-  padding: 12px;
-  border-left: 4px solid #b42332;
-  border-radius: 5px;
-}
-
-.json {
-  background: #29252a;
-  color: #f8dce1;
-  border-radius: 6px;
-  padding: 16px;
-  overflow-x: auto;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
-.pager {
-  justify-content: center;
-  align-items: center;
-  margin-top: 18px;
-}
-
-/* ===== FOOTER ===== */
 .site-footer {
+  margin-top: auto;
   text-align: center;
   background: #761225;
   color: white;
@@ -372,7 +478,10 @@ tbody tr:hover {
   margin: 6px 0;
 }
 
-/* ===== RESPONSIVE ===== */
+/* ==========================================
+   13. RESPONSIVE - TABLET VÀ MOBILE
+========================================== */
+
 @media (max-width: 768px) {
   .container {
     padding: 15px 12px;
@@ -382,6 +491,10 @@ tbody tr:hover {
     font-size: 19px;
   }
 
+  .brand p {
+    font-size: 10px;
+  }
+
   .nav-inner {
     flex-direction: column;
   }
@@ -389,6 +502,10 @@ tbody tr:hover {
   .nav-item {
     width: 100%;
     text-align: left;
+  }
+
+  .hero {
+    min-height: 250px;
   }
 
   .hero h2 {
@@ -411,7 +528,179 @@ tbody tr:hover {
     flex-wrap: wrap;
   }
 
+  .row button {
+    width: 100%;
+  }
+
   .grid {
     grid-template-columns: 1fr;
   }
+
+  .section-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .section-heading button {
+    width: 100%;
+  }
+
+  .card {
+    padding: 16px;
+  }
+}
+
+/* KẾT QUẢ TÌM KIẾM PHÁP LUẬT */
+
+.find-results {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.law-result {
+  padding: 24px;
+  border-radius: 14px;
+}
+
+.result-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.result-number {
+  font-weight: 700;
+  color: #8b2635;
+  font-size: 13px;
+}
+
+.result-status {
+  background: #e8f5ec;
+  color: #237443;
+  padding: 6px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.target-content {
+  background: #fff8f0;
+  border-left: 5px solid #a83243;
+  padding: 18px;
+  border-radius: 8px;
+  margin-bottom: 20px;
+}
+
+.target-content h2 {
+  font-size: 17px;
+  color: #8b2635;
+  margin-top: 0;
+}
+
+.target-content h3 {
+  font-size: 19px;
+  color: #292929;
+}
+
+.target-text {
+  line-height: 1.8;
+  font-size: 15px;
+  color: #333;
+  white-space: pre-wrap;
+}
+
+.citation-content {
+  background: #f5f6f8;
+  padding: 18px;
+  border-radius: 8px;
+  margin-bottom: 16px;
+}
+
+.citation-content h3 {
+  margin-top: 0;
+  color: #34445b;
+}
+
+.citation-path {
+  border-left: 2px solid #c5ccd5;
+  margin: 16px 0;
+  padding-left: 16px;
+}
+
+.citation-item {
+  margin-bottom: 14px;
+  position: relative;
+}
+
+.citation-item::before {
+  content: "";
+  position: absolute;
+  left: -22px;
+  top: 5px;
+  width: 10px;
+  height: 10px;
+  background: #8b2635;
+  border-radius: 50%;
+}
+
+.citation-type {
+  font-weight: 700;
+  color: #34445b;
+}
+
+.citation-item p {
+  margin: 6px 0;
+  line-height: 1.6;
+}
+
+.citation-item.current .citation-type {
+  color: #a83243;
+}
+
+.citation-note {
+  display: block;
+  color: #a83243;
+  font-size: 12px;
+  margin-top: 4px;
+}
+
+.document-link {
+  display: inline-block;
+  color: #a83243;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.document-link:hover {
+  text-decoration: underline;
+}
+
+.related-content {
+  border: 1px solid #e1e1e1;
+  border-radius: 8px;
+  padding: 14px;
+}
+
+.related-content summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: #34445b;
+}
+
+.children-list {
+  margin-top: 14px;
+}
+
+.child-item {
+  padding: 12px;
+  background: #fafafa;
+  border-radius: 6px;
+  margin-bottom: 10px;
+}
+
+.child-item p {
+  line-height: 1.7;
+  margin-bottom: 0;
 }

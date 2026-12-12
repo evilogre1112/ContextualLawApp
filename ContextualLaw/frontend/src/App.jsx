@@ -1,108 +1,70 @@
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import './App.css';
 
 const API = 'http://localhost:8080';
 
 // ==========================================
-// 1. HÀM GỌI API DÙNG CHUNG
+// 1. HÀM GỌI BACKEND
 // ==========================================
 
-async function callApi(
-    path,
-    { method = 'GET', body, asText = false } = {}
-) {
-    const options = { method };
+async function callApi(path, options = {}) {
+    const {
+        method = 'GET',
+        body,
+        textBody = false
+    } = options;
+
+    const headers = {};
 
     if (body !== undefined) {
-        options.headers = {
-            'Content-Type': asText
-                ? 'text/plain; charset=UTF-8'
-                : 'application/json',
-        };
-
-        options.body = asText
-            ? body
-            : JSON.stringify(body);
+        headers['Content-Type'] = textBody
+            ? 'text/plain; charset=UTF-8'
+            : 'application/json';
     }
 
-    const res = await fetch(API + path, options);
-    const raw = await res.text();
+    const response = await fetch(`${API}${path}`, {
+        method,
+        headers,
+        body: body === undefined
+            ? undefined
+            : textBody
+                ? body
+                : JSON.stringify(body)
+    });
 
-    let data;
+    const responseText = await response.text();
 
-    try {
-        data = raw ? JSON.parse(raw) : null;
-    } catch {
-        data = raw;
+    let data = null;
+
+    if (responseText) {
+        try {
+            data = JSON.parse(responseText);
+        } catch {
+            data = responseText;
+        }
     }
 
-    if (!res.ok) {
-        const msg =
-            (data && (data.error || data.message)) ||
-            `Lỗi ${res.status}`;
+    if (!response.ok) {
+        const message =
+            data?.message ||
+            data?.error ||
+            (typeof data === 'string' ? data : null) ||
+            `Lỗi HTTP ${response.status}`;
 
-        throw new Error(msg);
+        throw new Error(message);
     }
 
     return data;
 }
 
 // ==========================================
-// 2. CUSTOM HOOK QUẢN LÝ API
+// 2. COMPONENT HIỂN THỊ KẾT QUẢ CHUNG
 // ==========================================
-
-function useApi() {
-    const [data, setData] = useState(null);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState('');
-
-    const run = async (fn) => {
-        setLoading(true);
-        setError('');
-
-        try {
-            const result = await fn();
-            setData(result);
-        } catch (e) {
-            setData(null);
-            setError(e.message);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    return {
-        data,
-        loading,
-        error,
-        run,
-        setError,
-    };
-}
-
-// ==========================================
-// 3. HÀM HIỂN THỊ DỮ LIỆU
-// ==========================================
-
-function cell(v) {
-    if (v === null || v === undefined) {
-        return '';
-    }
-
-    const s =
-        typeof v === 'object'
-            ? JSON.stringify(v)
-            : String(v);
-
-    return s.length > 80
-        ? s.slice(0, 80) + '…'
-        : s;
-}
 
 function Result({ data, loading, error }) {
     if (loading) {
-        return <p className="muted">Đang xử lý...</p>;
+        return <p className="muted">Đang tải dữ liệu...</p>;
     }
 
     if (error) {
@@ -113,12 +75,11 @@ function Result({ data, loading, error }) {
         return null;
     }
 
-    const isTable =
-        Array.isArray(data) &&
-        data.length > 0 &&
-        typeof data[0] === 'object';
+    if (Array.isArray(data) && data.length === 0) {
+        return <p className="muted">Không có dữ liệu.</p>;
+    }
 
-    if (isTable) {
+    if (Array.isArray(data) && typeof data[0] === 'object') {
         const columns = Object.keys(data[0]);
 
         return (
@@ -126,17 +87,21 @@ function Result({ data, loading, error }) {
                 <table>
                     <thead>
                     <tr>
-                        {columns.map((col) => (
-                            <th key={col}>{col}</th>
+                        {columns.map((key) => (
+                            <th key={key}>{key}</th>
                         ))}
                     </tr>
                     </thead>
 
                     <tbody>
                     {data.map((item, index) => (
-                        <tr key={index}>
-                            {columns.map((col) => (
-                                <td key={col}>{cell(item[col])}</td>
+                        <tr key={item.id ?? index}>
+                            {columns.map((key) => (
+                                <td key={key}>
+                                    {typeof item[key] === 'object'
+                                        ? JSON.stringify(item[key])
+                                        : String(item[key] ?? '')}
+                                </td>
                             ))}
                         </tr>
                     ))}
@@ -146,23 +111,20 @@ function Result({ data, loading, error }) {
         );
     }
 
-    if (Array.isArray(data) && data.length === 0) {
-        return <p className="muted">Không có kết quả.</p>;
-    }
-
     return (
         <pre className="json">
-      {JSON.stringify(data, null, 2)}
-    </pre>
+            {typeof data === 'object'
+                ? JSON.stringify(data, null, 2)
+                : String(data)}
+        </pre>
     );
 }
 
 // ==========================================
-// 4. FORM MẶC ĐỊNH CỦA VĂN BẢN
+// 3. FORM VĂN BẢN
 // ==========================================
 
 const EMPTY_FORM = {
-    id: '',
     tenVanBan: '',
     url: '',
     noiDung: '',
@@ -177,208 +139,315 @@ const EMPTY_FORM = {
     ngayHetHieuLuc: '',
     coQuanBanHanh: '',
     nguoiKy: '',
-    vanBan_VanBans: '[]',
-    vanBan_ThanPhans: '[]',
+    vanBan_VanBans: '[]'
 };
 
 // ==========================================
-// 5. TAB QUẢN LÝ VĂN BẢN
+// 4. QUẢN LÝ VĂN BẢN
 // ==========================================
 
 function ArticleTab() {
     const [form, setForm] = useState(EMPTY_FORM);
+    const [documents, setDocuments] = useState([]);
     const [page, setPage] = useState(0);
-    const [soLuong, setSoLuong] = useState(10);
+    const [totalPages, setTotalPages] = useState(0);
+    const [totalElements, setTotalElements] = useState(0);
+    const [loading, setLoading] = useState(false);
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState('');
+    const [message, setMessage] = useState('');
 
-    const api = useApi();
+    const soLuong = 10;
 
-    const update = (key, value) => {
-        setForm((prev) => ({
-            ...prev,
-            [key]: value,
+    function updateForm(event) {
+        const { name, value } = event.target;
+
+        setForm((previous) => ({
+            ...previous,
+            [name]: value
         }));
-    };
+    }
 
-    const createArticle = async () => {
+    async function loadArticles(currentPage = page) {
+        try {
+            setLoading(true);
+            setError('');
+
+            const data = await callApi(
+                `/api/Article?trang=${currentPage}&soLuong=${soLuong}`
+            );
+
+            setDocuments(data?.content ?? []);
+            setTotalPages(data?.totalPages ?? 0);
+            setTotalElements(data?.totalElements ?? 0);
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setLoading(false);
+        }
+    }
+
+    useEffect(() => {
+        loadArticles(0);
+    }, []);
+
+    async function createArticle(event) {
+        event.preventDefault();
+
+        setError('');
+        setMessage('');
+
         if (!form.tenVanBan.trim()) {
-            api.setError('Vui lòng nhập tên văn bản.');
+            setError('Vui lòng nhập tên văn bản.');
             return;
         }
 
         if (!form.url.trim()) {
-            api.setError('Vui lòng nhập URL văn bản.');
+            setError('Vui lòng nhập URL văn bản.');
             return;
         }
 
-        let vanBan_VanBans;
-        let vanBan_ThanPhans;
+        let vanBanVanBans;
 
         try {
-            vanBan_VanBans = JSON.parse(
-                form.vanBan_VanBans || '[]'
-            );
+            vanBanVanBans = JSON.parse(form.vanBan_VanBans || '[]');
 
-            vanBan_ThanPhans = JSON.parse(
-                form.vanBan_ThanPhans || '[]'
-            );
+            if (!Array.isArray(vanBanVanBans)) {
+                throw new Error();
+            }
         } catch {
-            api.setError(
-                'Hai trường quan hệ phải là JSON hợp lệ.'
-            );
+            setError('Trường quan hệ văn bản phải là một mảng JSON hợp lệ.');
             return;
         }
 
         const payload = {
             ...form,
-            vanBan_VanBans,
-            vanBan_ThanPhans,
+            vanBan_VanBans: vanBanVanBans,
+
+            // Không hiển thị trường này trên giao diện,
+            // nhưng vẫn giữ thuộc tính trong payload gửi Backend.
+            vanBan_ThanPhans: []
         };
 
         delete payload.id;
+        delete payload.vanBan_VanBansText;
 
-        await api.run(() =>
-            callApi('/api/Article', {
+        try {
+            setSaving(true);
+
+            await callApi('/api/Article', {
                 method: 'POST',
-                body: payload,
-            })
-        );
+                body: payload
+            });
 
-        setForm(EMPTY_FORM);
-    };
-
-    const loadArticles = async () => {
-        await api.run(() =>
-            callApi(
-                `/api/Article?trang=${page}&soLuong=${soLuong}`
-            )
-        );
-    };
-
-    const articleData = api.data?.content || [];
-    const totalPages = api.data?.totalPages || 0;
-    const totalElements = api.data?.totalElements || 0;
+            setMessage('Thêm văn bản thành công!');
+            setForm(EMPTY_FORM);
+            setPage(0);
+            await loadArticles(0);
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setSaving(false);
+        }
+    }
 
     return (
-        <section className="card">
-            <h2>Quản lý văn bản pháp luật</h2>
+        <div>
+            <section className="card">
+                <h2>Thêm văn bản pháp luật</h2>
 
-            <h3>Thêm văn bản mới</h3>
+                <form onSubmit={createArticle}>
+                    <div className="grid">
+                        <label>
+                            Tên văn bản *
+                            <input
+                                name="tenVanBan"
+                                value={form.tenVanBan}
+                                onChange={updateForm}
+                                placeholder="Nhập tên văn bản"
+                                required
+                            />
+                        </label>
 
-            <div className="grid">
-                {[
-                    ['tenVanBan', 'Tên văn bản'],
-                    ['url', 'URL văn bản'],
-                    ['soHieu', 'Số hiệu'],
-                    ['nganh', 'Ngành'],
-                    ['linhVuc', 'Lĩnh vực'],
-                    ['chucDanh', 'Chức danh'],
-                    ['loaiVanBan', 'Loại văn bản'],
-                    ['tinhTrangHieuLuc', 'Tình trạng hiệu lực'],
-                    ['ngayBanHanh', 'Ngày ban hành'],
-                    ['ngayCoHieuLuc', 'Ngày có hiệu lực'],
-                    ['ngayHetHieuLuc', 'Ngày hết hiệu lực'],
-                    ['coQuanBanHanh', 'Cơ quan ban hành'],
-                    ['nguoiKy', 'Người ký'],
-                ].map(([key, label]) => (
-                    <label key={key}>
-                        {label}
-                        <input
-                            value={form[key]}
-                            onChange={(e) =>
-                                update(key, e.target.value)
-                            }
-                            placeholder={`Nhập ${label.toLowerCase()}`}
+                        <label>
+                            URL văn bản *
+                            <input
+                                name="url"
+                                value={form.url}
+                                onChange={updateForm}
+                                placeholder="https://..."
+                                required
+                            />
+                        </label>
+
+                        <label>
+                            Số hiệu
+                            <input
+                                name="soHieu"
+                                value={form.soHieu}
+                                onChange={updateForm}
+                            />
+                        </label>
+
+                        <label>
+                            Ngành
+                            <input
+                                name="nganh"
+                                value={form.nganh}
+                                onChange={updateForm}
+                            />
+                        </label>
+
+                        <label>
+                            Lĩnh vực
+                            <input
+                                name="linhVuc"
+                                value={form.linhVuc}
+                                onChange={updateForm}
+                            />
+                        </label>
+
+                        <label>
+                            Chức danh
+                            <input
+                                name="chucDanh"
+                                value={form.chucDanh}
+                                onChange={updateForm}
+                            />
+                        </label>
+
+                        <label>
+                            Loại văn bản
+                            <input
+                                name="loaiVanBan"
+                                value={form.loaiVanBan}
+                                onChange={updateForm}
+                            />
+                        </label>
+
+                        <label>
+                            Tình trạng hiệu lực
+                            <input
+                                name="tinhTrangHieuLuc"
+                                value={form.tinhTrangHieuLuc}
+                                onChange={updateForm}
+                            />
+                        </label>
+
+                        <label>
+                            Ngày ban hành
+                            <input
+                                type="date"
+                                name="ngayBanHanh"
+                                value={form.ngayBanHanh}
+                                onChange={updateForm}
+                            />
+                        </label>
+
+                        <label>
+                            Ngày có hiệu lực
+                            <input
+                                type="date"
+                                name="ngayCoHieuLuc"
+                                value={form.ngayCoHieuLuc}
+                                onChange={updateForm}
+                            />
+                        </label>
+
+                        <label>
+                            Ngày hết hiệu lực
+                            <input
+                                type="date"
+                                name="ngayHetHieuLuc"
+                                value={form.ngayHetHieuLuc}
+                                onChange={updateForm}
+                            />
+                        </label>
+
+                        <label>
+                            Cơ quan ban hành
+                            <input
+                                name="coQuanBanHanh"
+                                value={form.coQuanBanHanh}
+                                onChange={updateForm}
+                            />
+                        </label>
+
+                        <label>
+                            Người ký
+                            <input
+                                name="nguoiKy"
+                                value={form.nguoiKy}
+                                onChange={updateForm}
+                            />
+                        </label>
+                    </div>
+
+                    <label>
+                        Nội dung văn bản
+                        <textarea
+                            name="noiDung"
+                            rows="5"
+                            value={form.noiDung}
+                            onChange={updateForm}
+                            placeholder="Nhập nội dung văn bản..."
                         />
                     </label>
-                ))}
-            </div>
 
-            <label>
-                Nội dung văn bản
-                <textarea
-                    rows="4"
-                    value={form.noiDung}
-                    onChange={(e) =>
-                        update('noiDung', e.target.value)
-                    }
-                    placeholder="Nhập nội dung văn bản..."
-                />
-            </label>
+                    <label>
+                        Quan hệ với văn bản khác (JSON)
+                        <textarea
+                            name="vanBan_VanBans"
+                            rows="4"
+                            value={form.vanBan_VanBans}
+                            onChange={updateForm}
+                        />
+                    </label>
 
-            <label>
-                Danh sách văn bản liên quan (JSON)
-                <textarea
-                    rows="3"
-                    value={form.vanBan_VanBans}
-                    onChange={(e) =>
-                        update('vanBan_VanBans', e.target.value)
-                    }
-                />
-            </label>
+                    {error && <p className="error">{error}</p>}
+                    {message && <p className="muted">{message}</p>}
 
-            <label>
-                Danh sách thành phần (JSON)
-                <textarea
-                    rows="3"
-                    value={form.vanBan_ThanPhans}
-                    onChange={(e) =>
-                        update('vanBan_ThanPhans', e.target.value)
-                    }
-                />
-            </label>
+                    <div className="btns">
+                        <button type="submit" disabled={saving}>
+                            {saving ? 'Đang lưu...' : 'Thêm văn bản'}
+                        </button>
 
-            <div className="btns">
-                <button
-                    className="btn-primary"
-                    onClick={createArticle}
-                >
-                    Thêm văn bản
-                </button>
+                        <button
+                            type="button"
+                            className="secondary"
+                            onClick={() => {
+                                setForm(EMPTY_FORM);
+                                setError('');
+                                setMessage('');
+                            }}
+                        >
+                            Làm mới biểu mẫu
+                        </button>
+                    </div>
+                </form>
+            </section>
 
-                <button
-                    className="btn-secondary"
-                    onClick={() => setForm(EMPTY_FORM)}
-                >
-                    Xóa biểu mẫu
-                </button>
-            </div>
+            <section className="card">
+                <div className="section-heading">
+                    <h2>Danh sách văn bản</h2>
 
-            <Result
-                data={api.data}
-                loading={api.loading}
-                error={api.error}
-            />
-
-            <hr />
-
-            <h3>Danh sách văn bản</h3>
-
-            <div className="row">
-                <label>
-                    Số lượng mỗi trang
-                    <select
-                        value={soLuong}
-                        onChange={(e) =>
-                            setSoLuong(Number(e.target.value))
-                        }
+                    <button
+                        type="button"
+                        onClick={() => loadArticles(page)}
                     >
-                        <option value={5}>5</option>
-                        <option value={10}>10</option>
-                        <option value={20}>20</option>
-                        <option value={50}>50</option>
-                    </select>
-                </label>
+                        Làm mới
+                    </button>
+                </div>
 
-                <button
-                    className="btn-primary"
-                    onClick={loadArticles}
-                >
-                    Tải danh sách
-                </button>
-            </div>
+                <p className="muted">
+                    Tổng số văn bản: {totalElements}
+                </p>
 
-            {articleData.length > 0 && (
-                <>
+                {error && <p className="error">{error}</p>}
+
+                {loading ? (
+                    <p className="muted">Đang tải văn bản...</p>
+                ) : documents.length > 0 ? (
                     <div className="table-wrap">
                         <table>
                             <thead>
@@ -387,320 +456,362 @@ function ArticleTab() {
                                 <th>Số hiệu</th>
                                 <th>Tên văn bản</th>
                                 <th>Loại văn bản</th>
-                                <th>Tình trạng</th>
+                                <th>Cơ quan ban hành</th>
                             </tr>
                             </thead>
 
                             <tbody>
-                            {articleData.map((item, index) => (
+                            {documents.map((item, index) => (
                                 <tr key={item.id ?? index}>
-                                    <td>{index + 1}</td>
+                                    <td>{page * soLuong + index + 1}</td>
                                     <td>{item.soHieu}</td>
                                     <td>{item.tenVanBan}</td>
                                     <td>{item.loaiVanBan}</td>
-                                    <td>{item.tinhTrangHieuLuc}</td>
+                                    <td>{item.coQuanBanHanh}</td>
                                 </tr>
                             ))}
                             </tbody>
                         </table>
                     </div>
+                ) : (
+                    <p className="muted">Chưa có văn bản nào.</p>
+                )}
 
-                    <div className="pagination">
-                        <button
-                            className="btn-secondary"
-                            disabled={page <= 0}
-                            onClick={() =>
-                                setPage((prev) => prev - 1)
-                            }
-                        >
-                            Trang trước
-                        </button>
+                <div className="btns pager">
+                    <button
+                        type="button"
+                        disabled={page <= 0 || loading}
+                        onClick={() => {
+                            const nextPage = page - 1;
+                            setPage(nextPage);
+                            loadArticles(nextPage);
+                        }}
+                    >
+                        Trang trước
+                    </button>
 
-                        <span>
-              Trang {page + 1} / {totalPages || 1}
-                            {' '}({totalElements} văn bản)
-            </span>
+                    <span>
+                        Trang {totalPages === 0 ? 0 : page + 1} / {totalPages}
+                    </span>
 
-                        <button
-                            className="btn-secondary"
-                            disabled={
-                                totalPages === 0 ||
-                                page >= totalPages - 1
-                            }
-                            onClick={() =>
-                                setPage((prev) => prev + 1)
-                            }
-                        >
-                            Trang sau
-                        </button>
-
-                        <button
-                            className="btn-primary"
-                            onClick={loadArticles}
-                        >
-                            Tải trang
-                        </button>
-                    </div>
-                </>
-            )}
-
-            {articleData.length === 0 && (
-                <p className="muted">
-                    Nhấn "Tải danh sách" để xem văn bản.
-                </p>
-            )}
-        </section>
+                    <button
+                        type="button"
+                        disabled={page + 1 >= totalPages || loading}
+                        onClick={() => {
+                            const nextPage = page + 1;
+                            setPage(nextPage);
+                            loadArticles(nextPage);
+                        }}
+                    >
+                        Trang sau
+                    </button>
+                </div>
+            </section>
+        </div>
     );
 }
 
 // ==========================================
-// 6. TAB THÀNH PHẦN VĂN BẢN
+// 5. HIỂN THỊ KẾT QUẢ TÌM KIẾM PHÁP LUẬT
 // ==========================================
 
-function ComponentTab() {
-    const [id, setId] = useState('');
-    const [parentId, setParentId] = useState('');
-    const [payload, setPayload] = useState('{}');
 
-    const api = useApi();
+function FindResults({ data }) {
+    if (!Array.isArray(data)) {
+        return <Result data={data} />;
+    }
 
-    const run = (path) => {
-        api.run(() => callApi(path));
-    };
-
-    const post = (path, body) => {
-        api.run(() =>
-            callApi(path, {
-                method: 'POST',
-                body,
-            })
+    if (data.length === 0) {
+        return (
+            <p className="muted">
+                Không tìm thấy kết quả phù hợp.
+            </p>
         );
-    };
+    }
 
     return (
-        <section className="card">
-            <h2>Quản lý thành phần văn bản</h2>
+        <div className="find-results">
+            {data.map((item, index) => {
+                const document = item.vanBan;
+                const target = item.thanhPhan;
+                const parents = item.thanhPhanCha ?? [];
+                const children = item.thanhPhanCon ?? [];
 
-            <label>
-                ID văn bản / thành phần
-                <input
-                    value={id}
-                    onChange={(e) => setId(e.target.value)}
-                    placeholder="Nhập ID..."
-                />
-            </label>
+                return (
+                    <article
+                        className="card law-result"
+                        key={target?.id ?? index}
+                    >
+                        <div className="result-header">
+                            <span className="result-number">
+                                KẾT QUẢ {index + 1}
+                            </span>
+                            <span className="result-status">
+                                Tìm thấy
+                            </span>
+                        </div>
 
-            <label>
-                ID thành phần cha
-                <input
-                    value={parentId}
-                    onChange={(e) =>
-                        setParentId(e.target.value)
-                    }
-                    placeholder="Nhập ID cha..."
-                />
-            </label>
+                        {/* THÀNH PHẦN TÌM THẤY */}
+                        <section className="target-content">
+                            <h2>Thành phần tìm thấy</h2>
 
-            <label>
-                Dữ liệu JSON
-                <textarea
-                    rows="4"
-                    value={payload}
-                    onChange={(e) =>
-                        setPayload(e.target.value)
-                    }
-                />
-            </label>
+                            <h3>
+                                {target?.loai_thanh_phan ?? 'Nội dung pháp luật'}
+                                {target?.stt != null
+                                    ? ` ${target.stt}`
+                                    : ''}
+                            </h3>
 
-            <div className="btns">
-                <button
-                    className="btn-primary"
-                    onClick={() =>
-                        run(`/api/ArticleComponent/get?id=${encodeURIComponent(id)}`)
-                    }
-                >
-                    Lấy thành phần
-                </button>
+                            <p className="target-text">
+                                {target?.noi_dung ?? 'Không có nội dung'}
+                            </p>
+                        </section>
 
-                <button
-                    className="btn-secondary"
-                    onClick={() =>
-                        run(`/api/ArticleComponent/getParents?id=${encodeURIComponent(id)}`)
-                    }
-                >
-                    Lấy thành phần cha
-                </button>
+                        {/* TRÍCH DẪN PHÁP LÝ */}
+                        <section className="citation-content">
+                            <h3>📖 Trích dẫn pháp lý</h3>
 
-                <button
-                    className="btn-secondary"
-                    onClick={() =>
-                        run(`/api/ArticleComponent/getChilds?id=${encodeURIComponent(id)}`)
-                    }
-                >
-                    Lấy thành phần con
-                </button>
+                            <p>
+                                <strong>Văn bản: </strong>
+                                {document?.ten ?? 'Chưa có tên văn bản'}
+                            </p>
 
-                <button
-                    className="btn-secondary"
-                    onClick={() =>
-                        run(`/api/ArticleComponent/getFull?id=${encodeURIComponent(id)}`)
-                    }
-                >
-                    Lấy đầy đủ
-                </button>
+                            <p>
+                                <strong>Mã văn bản: </strong>
+                                {document?.id ?? 'Không có'}
+                            </p>
 
-                <button
-                    className="btn-primary"
-                    onClick={() => {
-                        try {
-                            post(
-                                `/api/ArticleComponent/${encodeURIComponent(id)}/components`,
-                                JSON.parse(payload)
-                            );
-                        } catch {
-                            api.setError('JSON không hợp lệ.');
-                        }
-                    }}
-                >
-                    Thêm thành phần
-                </button>
+                            {parents.length > 0 ? (
+                                <div className="citation-path">
+                                    {parents.map((parent, i) => (
+                                        <div
+                                            className="citation-item"
+                                            key={parent.id ?? i}
+                                        >
+                                            <span className="citation-type">
+                                                {parent.loai_thanh_phan}
+                                                {parent.stt != null
+                                                    ? ` ${parent.stt}`
+                                                    : ''}
+                                            </span>
 
-                <button
-                    className="btn-secondary"
-                    onClick={() =>
-                        post('/api/ArticleComponent/merge-embedding', {})
-                    }
-                >
-                    Merge Embedding
-                </button>
+                                            {parent.noi_dung && (
+                                                <p>{parent.noi_dung}</p>
+                                            )}
+                                        </div>
+                                    ))}
 
-                <button
-                    className="btn-secondary"
-                    onClick={() =>
-                        post('/api/ArticleComponent/re-embed', {})
-                    }
-                >
-                    Re-embed
-                </button>
-            </div>
+                                    <div className="citation-item current">
+                                        <span className="citation-type">
+                                            {target?.loai_thanh_phan}
+                                            {target?.stt != null
+                                                ? ` ${target.stt}`
+                                                : ''}
+                                        </span>
+                                        <span className="citation-note">
+                                            ← Vị trí chứa nội dung tìm thấy
+                                        </span>
+                                    </div>
+                                </div>
+                            ) : (
+                                <p className="muted">
+                                    Chưa có thông tin trích dẫn cấp cha.
+                                </p>
+                            )}
 
-            <Result
-                data={api.data}
-                loading={api.loading}
-                error={api.error}
-            />
-        </section>
+                            {document?.url && (
+                                <a
+                                    href={document.url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="document-link"
+                                >
+                                    Xem văn bản gốc →
+                                </a>
+                            )}
+                        </section>
+
+                        {/* THÀNH PHẦN CON */}
+                        {children.length > 0 && (
+                            <details className="related-content">
+                                <summary>
+                                    Nội dung chi tiết ({children.length})
+                                </summary>
+
+                                <div className="children-list">
+                                    {children.map((child, i) => (
+                                        <div
+                                            className="child-item"
+                                            key={child.id ?? i}
+                                        >
+                                            <strong>
+                                                {child.loai_thanh_phan}
+                                                {child.stt != null
+                                                    ? ` ${child.stt}`
+                                                    : ''}
+                                            </strong>
+
+                                            <p>
+                                                {child.noi_dung ??
+                                                    'Không có nội dung'}
+                                            </p>
+                                        </div>
+                                    ))}
+                                </div>
+                            </details>
+                        )}
+                    </article>
+                );
+            })}
+        </div>
     );
 }
 
+
 // ==========================================
-// 7. TAB TÌM KIẾM PHÁP LUẬT
+// 6. TÌM KIẾM PHÁP LUẬT
 // ==========================================
 
 function FindTab() {
-    const [q, setQ] = useState('');
-    const [k, setK] = useState(5);
+    const [keyword, setKeyword] = useState('');
+    const [limit, setLimit] = useState(5);
+    const [data, setData] = useState(null);
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState('');
 
-    const api = useApi();
+    async function search(event) {
+        event.preventDefault();
 
-    const search = () => {
-        if (!q.trim()) {
-            api.setError('Vui lòng nhập nội dung tìm kiếm.');
+        if (!keyword.trim()) {
+            setError('Vui lòng nhập từ khóa cần tìm.');
             return;
         }
 
-        api.run(() =>
-            callApi(
-                `/api/Find?q=${encodeURIComponent(q)}&k=${k}`
-            )
-        );
-    };
+        try {
+            setLoading(true);
+            setError('');
+            setData(null);
+
+            const result = await callApi(
+                `/api/Find?q=${encodeURIComponent(keyword)}&k=${limit}`
+            );
+
+            setData(result);
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setLoading(false);
+        }
+    }
 
     return (
         <section className="card">
-            <h2>Tìm kiếm văn bản pháp luật</h2>
+            <h2>Tìm kiếm pháp luật</h2>
 
-            <label>
-                Nội dung tìm kiếm
-                <input
-                    value={q}
-                    onChange={(e) => setQ(e.target.value)}
-                    placeholder="Nhập từ khóa hoặc nội dung cần tìm..."
-                />
-            </label>
+            <form onSubmit={search}>
+                <label>
+                    Nhập từ khóa
+                    <input
+                        value={keyword}
+                        onChange={(e) => setKeyword(e.target.value)}
+                        placeholder="Ví dụ: hợp đồng, quyền sử dụng đất..."
+                    />
+                </label>
 
-            <label>
-                Số kết quả
-                <select
-                    value={k}
-                    onChange={(e) => setK(Number(e.target.value))}
-                >
-                    <option value={5}>5 kết quả</option>
-                    <option value={10}>10 kết quả</option>
-                    <option value={20}>20 kết quả</option>
-                </select>
-            </label>
+                <label>
+                    Số lượng kết quả
+                    <select
+                        value={limit}
+                        onChange={(e) => setLimit(Number(e.target.value))}
+                    >
+                        <option value={5}>5 kết quả</option>
+                        <option value={10}>10 kết quả</option>
+                        <option value={20}>20 kết quả</option>
+                    </select>
+                </label>
 
-            <button
-                className="btn-primary"
-                onClick={search}
-            >
-                Tìm kiếm
-            </button>
+                <button type="submit" disabled={loading}>
+                    {loading ? 'Đang tìm kiếm...' : 'Tìm kiếm'}
+                </button>
+            </form>
 
-            <Result
-                data={api.data}
-                loading={api.loading}
-                error={api.error}
-            />
+            {error && <p className="error">{error}</p>}
+
+            {data !== null && (
+                <div style={{ marginTop: 20 }}>
+                    <h2>Kết quả tìm kiếm</h2>
+                    <FindResults data={data} />
+                </div>
+            )}
         </section>
     );
 }
 
 // ==========================================
-// 8. TAB NHẬN DIỆN THỰC THỂ NER
+// 7. NHẬN DIỆN THỰC THỂ NER
 // ==========================================
 
 function NerTab() {
     const [text, setText] = useState('');
     const [id, setId] = useState('');
+    const [data, setData] = useState(null);
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState('');
 
-    const api = useApi();
-
-    const extract = () => {
+    async function extractNER() {
         if (!text.trim()) {
-            api.setError('Vui lòng nhập nội dung.');
+            setError('Vui lòng nhập nội dung cần nhận diện.');
             return;
         }
 
-        api.run(() =>
-            callApi('/api/ner/extract', {
+        try {
+            setLoading(true);
+            setError('');
+            setData(null);
+
+            const result = await callApi('/api/ner/extract', {
                 method: 'POST',
                 body: text,
-                asText: true,
-            })
-        );
-    };
+                textBody: true
+            });
 
-    const getNER = () => {
+            setData(result);
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setLoading(false);
+        }
+    }
+
+    async function getNER() {
         if (!id.trim()) {
-            api.setError('Vui lòng nhập ID.');
+            setError('Vui lòng nhập ID cần tra cứu.');
             return;
         }
 
-        api.run(() =>
-            callApi(
+        try {
+            setLoading(true);
+            setError('');
+            setData(null);
+
+            const result = await callApi(
                 `/api/ner/getNER?id=${encodeURIComponent(id)}`
-            )
-        );
-    };
+            );
+
+            setData(result);
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setLoading(false);
+        }
+    }
 
     return (
         <section className="card">
-            <h2>Nhận diện thực thể pháp luật (NER)</h2>
+            <h2>Nhận diện thực thể NER</h2>
 
             <label>
-                Nội dung cần phân tích
+                Nội dung cần nhận diện
                 <textarea
                     rows="7"
                     value={text}
@@ -709,185 +820,200 @@ function NerTab() {
                 />
             </label>
 
-            <button
-                className="btn-primary"
-                onClick={extract}
-            >
-                Phân tích NER
+            <button onClick={extractNER} disabled={loading}>
+                {loading ? 'Đang xử lý...' : 'Thực hiện nhận diện NER'}
             </button>
 
             <hr />
 
-            <h3>Tra cứu kết quả NER</h3>
+            <h2>Tra cứu NER theo ID</h2>
 
-            <label>
-                ID văn bản
+            <div className="row">
                 <input
                     value={id}
                     onChange={(e) => setId(e.target.value)}
-                    placeholder="Nhập ID..."
+                    placeholder="Nhập ID"
                 />
-            </label>
 
-            <button
-                className="btn-secondary"
-                onClick={getNER}
-            >
-                Lấy kết quả NER
-            </button>
+                <button onClick={getNER} disabled={loading}>
+                    Tra cứu
+                </button>
+            </div>
+
+            {error && <p className="error">{error}</p>}
 
             <Result
-                data={api.data}
-                loading={api.loading}
-                error={api.error}
+                data={data}
+                loading={loading}
+                error=""
             />
         </section>
     );
 }
 
 // ==========================================
-// 9. TAB KIỂM TRA NEO4J
+// 8. KIỂM TRA NEO4J
 // ==========================================
 
 function Neo4jTab() {
-    const api = useApi();
+    const [data, setData] = useState(null);
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState('');
+
+    async function checkNeo4j() {
+        try {
+            setLoading(true);
+            setError('');
+
+            const result = await callApi('/api/neo4j/check');
+
+            setData(result);
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setLoading(false);
+        }
+    }
+
+    useEffect(() => {
+        checkNeo4j();
+    }, []);
 
     return (
         <section className="card">
             <h2>Kiểm tra kết nối Neo4j</h2>
 
-            <p>
-                Chức năng này giúp kiểm tra trạng thái kết nối
-                giữa hệ thống và cơ sở dữ liệu đồ thị Neo4j.
+            <p className="muted">
+                Kiểm tra trạng thái kết nối giữa hệ thống và cơ sở dữ liệu Neo4j.
             </p>
 
-            <button
-                className="btn-primary"
-                onClick={() =>
-                    api.run(() => callApi('/api/neo4j/check'))
-                }
-            >
-                Kiểm tra kết nối
+            <button onClick={checkNeo4j} disabled={loading}>
+                {loading ? 'Đang kiểm tra...' : 'Kiểm tra lại'}
             </button>
 
-            <Result
-                data={api.data}
-                loading={api.loading}
-                error={api.error}
-            />
+            <div style={{ marginTop: 20 }}>
+                <Result
+                    data={data}
+                    loading={loading}
+                    error={error}
+                />
+            </div>
         </section>
     );
 }
 
 // ==========================================
-// 10. TRANG CHỦ
+// 9. TRANG CHỦ
 // ==========================================
 
 function HomeTab({ onNavigate }) {
     const [keyword, setKeyword] = useState('');
     const [results, setResults] = useState(null);
+    const [searchLoading, setSearchLoading] = useState(false);
+    const [searchError, setSearchError] = useState('');
+
     const [documents, setDocuments] = useState([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
 
-    const search = async () => {
-        if (!keyword.trim()) {
-            setError('Vui lòng nhập từ khóa tìm kiếm.');
-            return;
-        }
-
-        setLoading(true);
-        setError('');
-
+    async function loadLatest() {
         try {
-            const data = await callApi(
-                `/api/Find?q=${encodeURIComponent(keyword)}&k=5`
-            );
+            setLoading(true);
+            setError('');
 
-            setResults(data);
-        } catch (e) {
-            setError(e.message);
-            setResults(null);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const loadLatest = async () => {
-        setLoading(true);
-        setError('');
-
-        try {
             const data = await callApi(
                 '/api/Article?trang=0&soLuong=5'
             );
 
             setDocuments(data?.content ?? []);
-        } catch (e) {
-            setError(e.message);
+        } catch (err) {
+            setError(err.message);
         } finally {
             setLoading(false);
         }
-    };
+    }
+
+    useEffect(() => {
+        loadLatest();
+    }, []);
+
+    async function search(event) {
+        event.preventDefault();
+
+        if (!keyword.trim()) {
+            setSearchError('Vui lòng nhập từ khóa cần tìm.');
+            return;
+        }
+
+        try {
+            setSearchLoading(true);
+            setSearchError('');
+            setResults(null);
+
+            const data = await callApi(
+                `/api/Find?q=${encodeURIComponent(keyword)}&k=5`
+            );
+
+            setResults(data);
+        } catch (err) {
+            setSearchError(err.message);
+        } finally {
+            setSearchLoading(false);
+        }
+    }
 
     return (
         <>
             <section className="hero">
                 <div className="hero-content">
-                    <p className="hero-label">
-                        TRA CỨU PHÁP LUẬT TRỰC TUYẾN
-                    </p>
+                    <span className="hero-label">
+                        HỆ THỐNG TRA CỨU DỮ LIỆU PHÁP LUẬT
+                    </span>
 
-                    <h2>
-                        CƠ SỞ DỮ LIỆU PHÁP LUẬT
-                    </h2>
+                    <h2>CONTEXTUALLAW</h2>
 
                     <p>
-                        Tra cứu, tìm kiếm và khai thác thông tin
-                        văn bản pháp luật một cách nhanh chóng.
+                        Tra cứu, tìm kiếm và khai thác thông tin văn bản pháp luật.
                     </p>
 
-                    <div className="home-search">
+                    <form className="home-search" onSubmit={search}>
                         <input
                             value={keyword}
-                            onChange={(e) =>
-                                setKeyword(e.target.value)
-                            }
-                            onKeyDown={(e) => {
-                                if (e.key === 'Enter') search();
-                            }}
-                            placeholder="Nhập từ khóa, tên văn bản hoặc nội dung..."
+                            onChange={(e) => setKeyword(e.target.value)}
+                            placeholder="Nhập từ khóa pháp luật bạn muốn tìm..."
                         />
 
-                        <button onClick={search}>
-                            TÌM KIẾM
+                        <button type="submit" disabled={searchLoading}>
+                            {searchLoading ? 'Đang tìm...' : 'Tìm kiếm'}
                         </button>
-                    </div>
+                    </form>
+
+                    <p className="search-note">
+                        Nhập từ khóa để bắt đầu tra cứu.
+                    </p>
                 </div>
             </section>
 
             <div className="home-layout">
                 <section className="card">
-                    <div className="section-heading">
-                        <h2>Kết quả tìm kiếm</h2>
-                    </div>
+                    <h2>Kết quả tìm kiếm</h2>
 
-                    {loading && (
-                        <p className="muted">Đang xử lý...</p>
+                    {searchError && (
+                        <p className="error">{searchError}</p>
                     )}
 
-                    {error && (
-                        <p className="error">{error}</p>
+                    {searchLoading && (
+                        <p className="muted">Đang tìm kiếm...</p>
                     )}
 
-                    {!loading && !error && !results && (
+                    {!searchLoading && !searchError && results === null && (
                         <p className="muted">
                             Nhập từ khóa phía trên để bắt đầu tra cứu.
                         </p>
                     )}
 
                     {results !== null && (
-                        <Result data={results} />
+                        <FindResults data={results} />
                     )}
                 </section>
 
@@ -896,10 +1022,6 @@ function HomeTab({ onNavigate }) {
 
                     <button onClick={() => onNavigate('article')}>
                         Quản lý văn bản
-                    </button>
-
-                    <button onClick={() => onNavigate('component')}>
-                        Thành phần văn bản
                     </button>
 
                     <button onClick={() => onNavigate('find')}>
@@ -921,14 +1043,19 @@ function HomeTab({ onNavigate }) {
                     <h2>Văn bản pháp luật mới nhất</h2>
 
                     <button
-                        className="btn-primary"
+                        type="button"
                         onClick={loadLatest}
+                        disabled={loading}
                     >
-                        Tải văn bản
+                        {loading ? 'Đang tải...' : 'Làm mới'}
                     </button>
                 </div>
 
-                {documents.length > 0 ? (
+                {error && <p className="error">{error}</p>}
+
+                {loading && documents.length === 0 ? (
+                    <p className="muted">Đang tải văn bản từ hệ thống...</p>
+                ) : documents.length > 0 ? (
                     <div className="table-wrap">
                         <table>
                             <thead>
@@ -945,19 +1072,21 @@ function HomeTab({ onNavigate }) {
                             {documents.map((item, index) => (
                                 <tr key={item.id ?? index}>
                                     <td>{index + 1}</td>
-                                    <td>{item.soHieu}</td>
-                                    <td>{item.tenVanBan}</td>
-                                    <td>{item.loaiVanBan}</td>
-                                    <td>{item.coQuanBanHanh}</td>
+                                    <td>{item.soHieu ?? ''}</td>
+                                    <td>{item.tenVanBan ?? ''}</td>
+                                    <td>{item.loaiVanBan ?? ''}</td>
+                                    <td>{item.coQuanBanHanh ?? ''}</td>
                                 </tr>
                             ))}
                             </tbody>
                         </table>
                     </div>
                 ) : (
-                    <p className="muted">
-                        Nhấn "Tải văn bản" để xem danh sách.
-                    </p>
+                    !error && (
+                        <p className="muted">
+                            Hiện chưa có văn bản để hiển thị.
+                        </p>
+                    )
                 )}
             </section>
         </>
@@ -965,35 +1094,31 @@ function HomeTab({ onNavigate }) {
 }
 
 // ==========================================
-// 11. DANH SÁCH MENU
+// 10. DANH SÁCH MENU
 // ==========================================
 
 const TABS = [
     { key: 'home', label: 'TRANG CHỦ' },
     { key: 'article', label: 'VĂN BẢN' },
-    { key: 'component', label: 'THÀNH PHẦN' },
     { key: 'find', label: 'TÌM KIẾM' },
     { key: 'ner', label: 'NER' },
-    { key: 'neo4j', label: 'NEO4J' },
+    { key: 'neo4j', label: 'NEO4J' }
 ];
 
 // ==========================================
-// 12. COMPONENT APP CHÍNH
+// 11. COMPONENT APP CHÍNH
 // ==========================================
 
 function App() {
     const [tab, setTab] = useState('home');
 
-    const renderContent = () => {
+    function renderContent() {
         switch (tab) {
             case 'home':
                 return <HomeTab onNavigate={setTab} />;
 
             case 'article':
                 return <ArticleTab />;
-
-            case 'component':
-                return <ComponentTab />;
 
             case 'find':
                 return <FindTab />;
@@ -1007,7 +1132,7 @@ function App() {
             default:
                 return <HomeTab onNavigate={setTab} />;
         }
-    };
+    }
 
     return (
         <div className="website">
