@@ -1,6 +1,7 @@
 package com.example.Simple_logic.Controller;
 
 import com.example.Simple_logic.Service.vanban.VanBanService;
+import org.springframework.data.neo4j.core.Neo4jClient;
 
 import jakarta.validation.Valid;
 
@@ -28,14 +29,26 @@ public class ArticleApi
     private final VanBanService vanBanService;
     private final VanBanRepo vanBanRepo;
     private final ArticleMapper articleMapper;
+    private final Neo4jClient graph;
     
     public ArticleApi(
                     VanBanService vanBanService,
                     VanBanRepo vanBanRepo,
-                    ArticleMapper articleMapper){
+                    ArticleMapper articleMapper, Neo4jClient graph){
+        this.graph = graph;
         this.vanBanService = vanBanService ;
         this.vanBanRepo = vanBanRepo;
         this.articleMapper = articleMapper;
+    }
+
+    @GetMapping("/{id}/entities")
+    public ResponseEntity<?> getEntities(@PathVariable String id) {
+        return ResponseEntity.ok(graph.query("""
+            MATCH (c:`Thành phần`)-[:`Nhắc đến NER`]->(n:NER)
+            WHERE c.id STARTS WITH $prefix
+            WITH c, collect(DISTINCT {name: n.`Tên NER`, type: n.`Loại NER`}) AS entities
+            RETURN c.id AS id, c.`Nội dung` AS content, entities
+            """).bind(id + "/").to("prefix").fetch().all());
     }
 
     // Tạo văn bản, phân tích cấu trúc và cập nhật embedding thông qua service.

@@ -1,1187 +1,469 @@
-
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
+import { markedText } from './markedText';
+import { spans } from './entityLabels';
+import { DocumentDetail } from './DocumentDetail';
+import { Feedback } from './Feedback';
+import { useFeedback } from './useFeedback';
+import { groupPassages } from './groupPassages';
 import './App.css';
 
-const API = 'http://localhost:8080';
+const paths = {
+    search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',
+    external: 'M14 4h6v6M20 4L10 14M10 5H4v15h15v-6',
+    file: 'M5 2h9l5 5v15H5zM14 2v6h5M9 12h6M9 16h6',
+    scales: 'M12 3v17M6 21h12M3 7l9-2 9 2M5 7l-4 8h8L5 7M19 7l-4 8h8l-4-8M1 15q4 5 8 0M15 15q4 5 8 0',
+    arrow: 'M4 12h16m-6-6 6 6-6 6',
+};
 
-// ==========================================
-// 1. HÀM GỌI BACKEND
-// ==========================================
+function Icon({ name, size = 20 }) {
+    return <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"
+        fill="none" stroke="currentColor" strokeWidth="1.7"
+        strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;
+}
 
-async function callApi(path, options = {}) {
-    const {
-        method = 'GET',
-        body,
-        textBody = false
-    } = options;
-
-    const headers = {};
-
-    if (body !== undefined) {
-        headers['Content-Type'] = textBody
-            ? 'text/plain; charset=UTF-8'
-            : 'application/json';
+async function getData(path, signal) {
+    const response = await fetch('http://localhost:8080/api/' + path, { signal });
+    if (response.status === 503 && path.startsWith('Find?')) {
+        throw new Error('index-loading');
     }
+    if (!response.ok) throw new Error();
+    return response.json();
+}
 
-    const response = await fetch(`${API}${path}`, {
-        method,
-        headers,
-        body: body === undefined
-            ? undefined
-            : textBody
-                ? body
-                : JSON.stringify(body)
-    });
-
-    const responseText = await response.text();
-
-    let data = null;
-
-    if (responseText) {
-        try {
-            data = JSON.parse(responseText);
-        } catch {
-            data = responseText;
+async function loadLibrary(signal) {
+    const documents = [];
+    let page = 0;
+    let result;
+    do {
+        result = await getData('Article?trang=' + page + '&soLuong=20', signal);
+        for (const item of result.content) {
+            const { id, tenVanBan, soHieu, coQuanBanHanh, loaiVanBan, url, ngayBanHanh,
+                ngayCoHieuLuc, ngayHetHieuLuc, tinhTrangHieuLuc, noiDung, nganh, linhVuc,
+                chucDanh, nguoiKy } = item;
+            documents.push({ id, tenVanBan, soHieu, coQuanBanHanh, loaiVanBan, url, ngayBanHanh,
+                ngayCoHieuLuc, ngayHetHieuLuc, tinhTrangHieuLuc, noiDung, nganh, linhVuc,
+                chucDanh, nguoiKy });
         }
+        page++;
+    } while (page < result.totalPages);
+    return documents.sort((a, b) => (b.ngayBanHanh || '').localeCompare(a.ngayBanHanh || ''));
+}
+
+const recentSearches = new Map();
+const cacheDuration = 60_000;
+const cacheLimit = 20;
+
+async function loadSearch(query, signal) {
+    const cached = recentSearches.get(query);
+    if (cached && Date.now() < cached.expires) return cached.data;
+
+    const data = await getData('Find?q=' + encodeURIComponent(query) + '&k=10', signal);
+    if (!signal.aborted && Array.isArray(data) && data.length > 0) {
+        recentSearches.delete(query);
+        if (recentSearches.size >= cacheLimit) {
+            recentSearches.delete(recentSearches.keys().next().value);
+        }
+        recentSearches.set(query, { data, expires: Date.now() + cacheDuration });
     }
-
-    if (!response.ok) {
-        const message =
-            data?.message ||
-            data?.error ||
-            (typeof data === 'string' ? data : null) ||
-            `Lỗi HTTP ${response.status}`;
-
-        throw new Error(message);
-    }
-
     return data;
 }
 
-// ==========================================
-// 2. COMPONENT HIỂN THỊ KẾT QUẢ CHUNG
-// ==========================================
-
-function Result({ data, loading, error }) {
-    if (loading) {
-        return <p className="muted">Đang tải dữ liệu...</p>;
-    }
-
-    if (error) {
-        return <p className="error">{error}</p>;
-    }
-
-    if (data === null || data === undefined) {
-        return null;
-    }
-
-    if (Array.isArray(data) && data.length === 0) {
-        return <p className="muted">Không có dữ liệu.</p>;
-    }
-
-    if (Array.isArray(data) && typeof data[0] === 'object') {
-        const columns = Object.keys(data[0]);
-
-        return (
-            <div className="table-wrap">
-                <table>
-                    <thead>
-                    <tr>
-                        {columns.map((key) => (
-                            <th key={key}>{key}</th>
-                        ))}
-                    </tr>
-                    </thead>
-
-                    <tbody>
-                    {data.map((item, index) => (
-                        <tr key={item.id ?? index}>
-                            {columns.map((key) => (
-                                <td key={key}>
-                                    {typeof item[key] === 'object'
-                                        ? JSON.stringify(item[key])
-                                        : String(item[key] ?? '')}
-                                </td>
-                            ))}
-                        </tr>
-                    ))}
-                    </tbody>
-                </table>
-            </div>
-        );
-    }
-
-    return (
-        <pre className="json">
-            {typeof data === 'object'
-                ? JSON.stringify(data, null, 2)
-                : String(data)}
-        </pre>
-    );
-}
-
-// ==========================================
-// 3. FORM VĂN BẢN
-// ==========================================
-
-const EMPTY_FORM = {
-    tenVanBan: '',
-    url: '',
-    noiDung: '',
-    soHieu: '',
-    nganh: '',
-    linhVuc: '',
-    chucDanh: '',
-    loaiVanBan: '',
-    tinhTrangHieuLuc: '',
-    ngayBanHanh: '',
-    ngayCoHieuLuc: '',
-    ngayHetHieuLuc: '',
-    coQuanBanHanh: '',
-    nguoiKy: '',
-    vanBan_VanBans: '[]'
-};
-
-// ==========================================
-// 4. QUẢN LÝ VĂN BẢN
-// ==========================================
-
-function ArticleTab() {
-    const [form, setForm] = useState(EMPTY_FORM);
-    const [documents, setDocuments] = useState([]);
-    const [page, setPage] = useState(0);
-    const [totalPages, setTotalPages] = useState(0);
-    const [totalElements, setTotalElements] = useState(0);
-    const [loading, setLoading] = useState(false);
-    const [saving, setSaving] = useState(false);
-    const [error, setError] = useState('');
-    const [message, setMessage] = useState('');
-
-    const soLuong = 10;
-
-    function updateForm(event) {
-        const { name, value } = event.target;
-
-        setForm((previous) => ({
-            ...previous,
-            [name]: value
-        }));
-    }
-
-    async function loadArticles(currentPage = page) {
-        try {
-            setLoading(true);
-            setError('');
-
-            const data = await callApi(
-                `/api/Article?trang=${currentPage}&soLuong=${soLuong}`
-            );
-
-            setDocuments(data?.content ?? []);
-            setTotalPages(data?.totalPages ?? 0);
-            setTotalElements(data?.totalElements ?? 0);
-        } catch (err) {
-            setError(err.message);
-        } finally {
-            setLoading(false);
-        }
-    }
-
+function useData(query) {
+    const [version, setVersion] = useState(0);
+    const [result, setResult] = useState(null);
     useEffect(() => {
-        loadArticles(0);
-    }, []);
-
-    async function createArticle(event) {
-        event.preventDefault();
-
-        setError('');
-        setMessage('');
-
-        if (!form.tenVanBan.trim()) {
-            setError('Vui lòng nhập tên văn bản.');
-            return;
-        }
-
-        if (!form.url.trim()) {
-            setError('Vui lòng nhập URL văn bản.');
-            return;
-        }
-
-        let vanBanVanBans;
-
-        try {
-            vanBanVanBans = JSON.parse(form.vanBan_VanBans || '[]');
-
-            if (!Array.isArray(vanBanVanBans)) {
-                throw new Error();
+        const controller = new AbortController();
+        const signal = controller.signal;
+        let timer;
+        let attempts = 0;
+        async function load() {
+            if (signal.aborted) return;
+            try {
+                const data = await (query ? loadSearch(query, signal) : loadLibrary(signal));
+                if (!signal.aborted) setResult({ data });
+            } catch (err) {
+                if (signal.aborted) return;
+                if (query && err.message === 'index-loading') {
+                    setResult({ indexing: true });
+                    timer = setTimeout(load, 2500);
+                } else if (!query && err instanceof TypeError) {
+                    setResult({ reconnecting: true });
+                    timer = setTimeout(load, Math.min(15000, 2000 * ++attempts));
+                } else {
+                    setResult({ error: true });
+                }
             }
-        } catch {
-            setError('Trường quan hệ văn bản phải là một mảng JSON hợp lệ.');
-            return;
         }
-
-        const payload = {
-            ...form,
-            vanBan_VanBans: vanBanVanBans,
-
-            // Không hiển thị trường này trên giao diện,
-            // nhưng vẫn giữ thuộc tính trong payload gửi Backend.
-            vanBan_ThanPhans: []
+        queueMicrotask(load);
+        return () => {
+            clearTimeout(timer);
+            controller.abort();
         };
-
-        delete payload.id;
-        delete payload.vanBan_VanBansText;
-
-        try {
-            setSaving(true);
-
-            await callApi('/api/Article', {
-                method: 'POST',
-                body: payload
-            });
-
-            setMessage('Thêm văn bản thành công!');
-            setForm(EMPTY_FORM);
-            setPage(0);
-            await loadArticles(0);
-        } catch (err) {
-            setError(err.message);
-        } finally {
-            setSaving(false);
-        }
+    }, [query, version]);
+    function retry() {
+        setResult(null);
+        setVersion(version + 1);
     }
+    return { result, retry };
+}
 
-    return (
-        <div>
-            <section className="card">
-                <h2>Thêm văn bản pháp luật</h2>
+function Source({ doc, detailHref }) {
+    const title = doc.tenVanBan?.replace(/^LUẬT\s+/, 'Luật ') || doc.soHieu || 'Văn bản pháp luật';
+    const label = <>
+        <span className="meta">
+            {doc.loaiVanBan && <span className="doc-type-chip">{doc.loaiVanBan}</span>}
+            {[doc.soHieu, doc.coQuanBanHanh].filter(Boolean).join('  ·  ')}
+        </span>
+        <strong>{title}</strong>
+    </>;
+    if (detailHref) {
+        return <a className="source" href={detailHref}>{label}</a>;
+    }
+    return /^https?:\/\//i.test(doc.url)
+        ? <a className="source" href={doc.url} target="_blank" rel="noreferrer">{label}<Icon name="external" size={17} /></a>
+        : <div className="source">{label}</div>;
+}
 
-                <form onSubmit={createArticle}>
-                    <div className="grid">
-                        <label>
-                            Tên văn bản *
-                            <input
-                                name="tenVanBan"
-                                value={form.tenVanBan}
-                                onChange={updateForm}
-                                placeholder="Nhập tên văn bản"
-                                required
-                            />
-                        </label>
+function DocumentDate({ value }) {
+    if (!value) return <span className="date-missing">Chưa có dữ liệu</span>;
+    const [year, month, day] = value.split('-');
+    return <time dateTime={value}>{day}/{month}/{year}</time>;
+}
 
-                        <label>
-                            URL văn bản *
-                            <input
-                                name="url"
-                                value={form.url}
-                                onChange={updateForm}
-                                placeholder="https://..."
-                                required
-                            />
-                        </label>
+function Validity({ doc }) {
+    const status = doc.tinhTrangHieuLuc?.trim();
+    return <div className="validity" role="group" aria-label="Hiệu lực của văn bản">
+        <span>Ngày có hiệu lực <DocumentDate value={doc.ngayCoHieuLuc} /></span>
+        <span>Ngày hết hiệu lực <DocumentDate value={doc.ngayHetHieuLuc} /></span>
+        {status && <span className="validity-status" data-status={status}
+            title="Tình trạng của toàn văn bản theo cơ sở dữ liệu">{status}</span>}
+    </div>;
+}
 
-                        <label>
-                            Số hiệu
-                            <input
-                                name="soHieu"
-                                value={form.soHieu}
-                                onChange={updateForm}
-                            />
-                        </label>
-
-                        <label>
-                            Ngành
-                            <input
-                                name="nganh"
-                                value={form.nganh}
-                                onChange={updateForm}
-                            />
-                        </label>
-
-                        <label>
-                            Lĩnh vực
-                            <input
-                                name="linhVuc"
-                                value={form.linhVuc}
-                                onChange={updateForm}
-                            />
-                        </label>
-
-                        <label>
-                            Chức danh
-                            <input
-                                name="chucDanh"
-                                value={form.chucDanh}
-                                onChange={updateForm}
-                            />
-                        </label>
-
-                        <label>
-                            Loại văn bản
-                            <input
-                                name="loaiVanBan"
-                                value={form.loaiVanBan}
-                                onChange={updateForm}
-                            />
-                        </label>
-
-                        <label>
-                            Tình trạng hiệu lực
-                            <input
-                                name="tinhTrangHieuLuc"
-                                value={form.tinhTrangHieuLuc}
-                                onChange={updateForm}
-                            />
-                        </label>
-
-                        <label>
-                            Ngày ban hành
-                            <input
-                                type="date"
-                                name="ngayBanHanh"
-                                value={form.ngayBanHanh}
-                                onChange={updateForm}
-                            />
-                        </label>
-
-                        <label>
-                            Ngày có hiệu lực
-                            <input
-                                type="date"
-                                name="ngayCoHieuLuc"
-                                value={form.ngayCoHieuLuc}
-                                onChange={updateForm}
-                            />
-                        </label>
-
-                        <label>
-                            Ngày hết hiệu lực
-                            <input
-                                type="date"
-                                name="ngayHetHieuLuc"
-                                value={form.ngayHetHieuLuc}
-                                onChange={updateForm}
-                            />
-                        </label>
-
-                        <label>
-                            Cơ quan ban hành
-                            <input
-                                name="coQuanBanHanh"
-                                value={form.coQuanBanHanh}
-                                onChange={updateForm}
-                            />
-                        </label>
-
-                        <label>
-                            Người ký
-                            <input
-                                name="nguoiKy"
-                                value={form.nguoiKy}
-                                onChange={updateForm}
-                            />
-                        </label>
-                    </div>
-
-                    <label>
-                        Nội dung văn bản
-                        <textarea
-                            name="noiDung"
-                            rows="5"
-                            value={form.noiDung}
-                            onChange={updateForm}
-                            placeholder="Nhập nội dung văn bản..."
-                        />
-                    </label>
-
-                    <label>
-                        Quan hệ với văn bản khác (JSON)
-                        <textarea
-                            name="vanBan_VanBans"
-                            rows="4"
-                            value={form.vanBan_VanBans}
-                            onChange={updateForm}
-                        />
-                    </label>
-
-                    {error && <p className="error">{error}</p>}
-                    {message && <p className="muted">{message}</p>}
-
-                    <div className="btns">
-                        <button type="submit" disabled={saving}>
-                            {saving ? 'Đang lưu...' : 'Thêm văn bản'}
-                        </button>
-
-                        <button
-                            type="button"
-                            className="secondary"
-                            onClick={() => {
-                                setForm(EMPTY_FORM);
-                                setError('');
-                                setMessage('');
-                            }}
-                        >
-                            Làm mới biểu mẫu
-                        </button>
-                    </div>
-                </form>
-            </section>
-
-            <section className="card">
-                <div className="section-heading">
-                    <h2>Danh sách văn bản</h2>
-
-                    <button
-                        type="button"
-                        onClick={() => loadArticles(page)}
-                    >
-                        Làm mới
-                    </button>
-                </div>
-
-                <p className="muted">
-                    Tổng số văn bản: {totalElements}
-                </p>
-
-                {error && <p className="error">{error}</p>}
-
-                {loading ? (
-                    <p className="muted">Đang tải văn bản...</p>
-                ) : documents.length > 0 ? (
-                    <div className="table-wrap">
-                        <table>
-                            <thead>
-                            <tr>
-                                <th>STT</th>
-                                <th>Số hiệu</th>
-                                <th>Tên văn bản</th>
-                                <th>Loại văn bản</th>
-                                <th>Cơ quan ban hành</th>
-                            </tr>
-                            </thead>
-
-                            <tbody>
-                            {documents.map((item, index) => (
-                                <tr key={item.id ?? index}>
-                                    <td>{page * soLuong + index + 1}</td>
-                                    <td>{item.soHieu}</td>
-                                    <td>{item.tenVanBan}</td>
-                                    <td>{item.loaiVanBan}</td>
-                                    <td>{item.coQuanBanHanh}</td>
-                                </tr>
-                            ))}
-                            </tbody>
-                        </table>
-                    </div>
-                ) : (
-                    <p className="muted">Chưa có văn bản nào.</p>
+function DocumentRow({ doc }) {
+    const detailHref = doc.id ? '#van-ban/' + encodeURIComponent(doc.id) : '';
+    return <article>
+        <span className="paper"><Icon name="file" size={23} /></span>
+        <div className="content">
+            <Source doc={doc} detailHref={detailHref} />
+            <Validity doc={doc} />
+            <div className="doc-row-actions">
+                {detailHref && <a className="detail-btn" href={detailHref}>Xem chi tiết</a>}
+                {/^https?:\/\//i.test(doc.url) && (
+                    <a className="source-ext" href={doc.url} target="_blank" rel="noreferrer">
+                        Văn bản gốc <Icon name="external" size={14} />
+                    </a>
                 )}
-
-                <div className="btns pager">
-                    <button
-                        type="button"
-                        disabled={page <= 0 || loading}
-                        onClick={() => {
-                            const nextPage = page - 1;
-                            setPage(nextPage);
-                            loadArticles(nextPage);
-                        }}
-                    >
-                        Trang trước
-                    </button>
-
-                    <span>
-                        Trang {totalPages === 0 ? 0 : page + 1} / {totalPages}
-                    </span>
-
-                    <button
-                        type="button"
-                        disabled={page + 1 >= totalPages || loading}
-                        onClick={() => {
-                            const nextPage = page + 1;
-                            setPage(nextPage);
-                            loadArticles(nextPage);
-                        }}
-                    >
-                        Trang sau
-                    </button>
-                </div>
-            </section>
+            </div>
         </div>
-    );
+    </article>;
 }
 
-// ==========================================
-// 5. HIỂN THỊ KẾT QUẢ TÌM KIẾM PHÁP LUẬT
-// ==========================================
-
-
-function FindResults({ data }) {
-    if (!Array.isArray(data)) {
-        return <Result data={data} />;
+function citationLabel(part) {
+    const text = part.noi_dung?.trim() || '';
+    switch (part.loai_thanh_phan) {
+        case 'Điều': return text.match(/^Điều\s+\d+[a-zđ]*/i)?.[0];
+        case 'Khoản':
+        case 'Điểm': {
+            const type = part.loai_thanh_phan;
+            const number = type === 'Khoản'
+                ? text.match(/^(?:Khoản\s+)?(\d+[a-zđ]*)[.)\s]/i)
+                : text.match(/^(?:Điểm\s+)?([a-zđ])[.)\s]/i);
+            return number && type + ' ' + number[1];
+        }
     }
-
-    if (data.length === 0) {
-        return (
-            <p className="muted">
-                Không tìm thấy kết quả phù hợp.
-            </p>
-        );
-    }
-
-    return (
-        <div className="find-results">
-            {data.map((item, index) => {
-                const document = item.vanBan;
-                const target = item.thanhPhan;
-                const parents = item.thanhPhanCha ?? [];
-                const children = item.thanhPhanCon ?? [];
-
-                return (
-                    <article
-                        className="card law-result"
-                        key={target?.id ?? index}
-                    >
-                        <div className="result-header">
-                            <span className="result-number">
-                                KẾT QUẢ {index + 1}
-                            </span>
-                            <span className="result-status">
-                                Tìm thấy
-                            </span>
-                        </div>
-
-                        {/* THÀNH PHẦN TÌM THẤY */}
-                        <section className="target-content">
-                            <h2>Thành phần tìm thấy</h2>
-
-                            <h3>
-                                {target?.loai_thanh_phan ?? 'Nội dung pháp luật'}
-                                {target?.stt != null
-                                    ? ` ${target.stt}`
-                                    : ''}
-                            </h3>
-
-                            <p className="target-text">
-                                {target?.noi_dung ?? 'Không có nội dung'}
-                            </p>
-                        </section>
-
-                        {/* TRÍCH DẪN PHÁP LÝ */}
-                        <section className="citation-content">
-                            <h3>📖 Trích dẫn pháp lý</h3>
-
-                            <p>
-                                <strong>Văn bản: </strong>
-                                {document?.ten ?? 'Chưa có tên văn bản'}
-                            </p>
-
-                            <p>
-                                <strong>Mã văn bản: </strong>
-                                {document?.id ?? 'Không có'}
-                            </p>
-
-                            {parents.length > 0 ? (
-                                <div className="citation-path">
-                                    {parents.map((parent, i) => (
-                                        <div
-                                            className="citation-item"
-                                            key={parent.id ?? i}
-                                        >
-                                            <span className="citation-type">
-                                                {parent.loai_thanh_phan}
-                                                {parent.stt != null
-                                                    ? ` ${parent.stt}`
-                                                    : ''}
-                                            </span>
-
-                                            {parent.noi_dung && (
-                                                <p>{parent.noi_dung}</p>
-                                            )}
-                                        </div>
-                                    ))}
-
-                                    <div className="citation-item current">
-                                        <span className="citation-type">
-                                            {target?.loai_thanh_phan}
-                                            {target?.stt != null
-                                                ? ` ${target.stt}`
-                                                : ''}
-                                        </span>
-                                        <span className="citation-note">
-                                            ← Vị trí chứa nội dung tìm thấy
-                                        </span>
-                                    </div>
-                                </div>
-                            ) : (
-                                <p className="muted">
-                                    Chưa có thông tin trích dẫn cấp cha.
-                                </p>
-                            )}
-
-                            {document?.url && (
-                                <a
-                                    href={document.url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="document-link"
-                                >
-                                    Xem văn bản gốc →
-                                </a>
-                            )}
-                        </section>
-
-                        {/* THÀNH PHẦN CON */}
-                        {children.length > 0 && (
-                            <details className="related-content">
-                                <summary>
-                                    Nội dung chi tiết ({children.length})
-                                </summary>
-
-                                <div className="children-list">
-                                    {children.map((child, i) => (
-                                        <div
-                                            className="child-item"
-                                            key={child.id ?? i}
-                                        >
-                                            <strong>
-                                                {child.loai_thanh_phan}
-                                                {child.stt != null
-                                                    ? ` ${child.stt}`
-                                                    : ''}
-                                            </strong>
-
-                                            <p>
-                                                {child.noi_dung ??
-                                                    'Không có nội dung'}
-                                            </p>
-                                        </div>
-                                    ))}
-                                </div>
-                            </details>
-                        )}
-                    </article>
-                );
-            })}
-        </div>
-    );
 }
 
+const ResultMarks = createContext(null);
 
-// ==========================================
-// 6. TÌM KIẾM PHÁP LUẬT
-// ==========================================
+function PartText({ part }) {
+    const marks = useContext(ResultMarks)?.get(part.id);
+    return markedText(part.noi_dung?.trim().normalize('NFC'), marks);
+}
 
-function FindTab() {
-    const [keyword, setKeyword] = useState('');
-    const [limit, setLimit] = useState(5);
-    const [data, setData] = useState(null);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState('');
-
-    async function search(event) {
-        event.preventDefault();
-
-        if (!keyword.trim()) {
-            setError('Vui lòng nhập từ khóa cần tìm.');
-            return;
+function ResultEntities({ hits, children }) {
+    const [marks, setMarks] = useState(new Map());
+    const [failed, setFailed] = useState(false);
+    const [attempt, setAttempt] = useState(0);
+    useEffect(() => {
+        const controller = new AbortController();
+        const { signal } = controller;
+        const docs = new Map();
+        for (const hit of hits) {
+            const id = hit.vanBan?.id;
+            if (!id) continue;
+            if (!docs.has(id)) docs.set(id, new Map());
+            const parts = [...hit.thanhPhanCha || [], hit.thanhPhan, ...hit.thanhPhanCon || []];
+            for (const part of parts) {
+                if (part.noi_dung) docs.get(id).set(part.id, part.noi_dung.trim().normalize('NFC'));
+            }
         }
-
-        try {
-            setLoading(true);
-            setError('');
-            setData(null);
-
-            const result = await callApi(
-                `/api/Find?q=${encodeURIComponent(keyword)}&k=${limit}`
-            );
-
-            setData(result);
-        } catch (err) {
-            setError(err.message);
-        } finally {
-            setLoading(false);
+        for (const [id, parts] of docs) {
+            getData('Article/' + encodeURIComponent(id) + '/entities', signal).then(rows => {
+                if (signal.aborted) return;
+                const found = [];
+                for (const row of rows) {
+                    const text = parts.get(row.id);
+                    if (!text) continue;
+                    const matches = spans(text, row.entities);
+                    if (matches.length) found.push([row.id, matches]);
+                }
+                if (found.length) setMarks(previous => new Map([...previous, ...found]));
+            }).catch(() => { if (!signal.aborted) setFailed(true); });
         }
-    }
+        return () => controller.abort();
+    }, [hits, attempt]);
+    return <>
+        {failed && <button className="entity-retry" onClick={() => { setFailed(false); setAttempt(n => n + 1); }}>
+            Thử tải lại nhãn
+        </button>}
+        <ResultMarks.Provider value={marks}>{children}</ResultMarks.Provider>
+    </>;
+}
 
-    return (
-        <section className="card">
-            <h2>Tìm kiếm pháp luật</h2>
+function MatchedParts({ node }) {
+    return <>
+        {node.matches.map(child => <div className="matched-part" key={child.part.id}>
+            <p><PartText part={child.part} /></p>
+            <MatchedParts node={child} />
+        </div>)}
+        {node.other.length > 0 && <details>
+            <summary>Xem chi tiết ({node.other.length})</summary>
+            {node.other.map(part => <p key={part.id}><PartText part={part} /></p>)}
+        </details>}
+    </>;
+}
 
-            <form onSubmit={search}>
-                <label>
-                    Nhập từ khóa
-                    <input
-                        value={keyword}
-                        onChange={(e) => setKeyword(e.target.value)}
-                        placeholder="Ví dụ: hợp đồng, quyền sử dụng đất..."
-                    />
-                </label>
-
-                <label>
-                    Số lượng kết quả
-                    <select
-                        value={limit}
-                        onChange={(e) => setLimit(Number(e.target.value))}
-                    >
-                        <option value={5}>5 kết quả</option>
-                        <option value={10}>10 kết quả</option>
-                        <option value={20}>20 kết quả</option>
-                    </select>
-                </label>
-
-                <button type="submit" disabled={loading}>
-                    {loading ? 'Đang tìm kiếm...' : 'Tìm kiếm'}
-                </button>
-            </form>
-
-            {error && <p className="error">{error}</p>}
-
-            {data !== null && (
-                <div style={{ marginTop: 20 }}>
-                    <h2>Kết quả tìm kiếm</h2>
-                    <FindResults data={data} />
-                </div>
+function Passage({ hit, tree, doc, feedback, position }) {
+    const parents = hit.thanhPhanCha || [];
+    const directParent = parents[parents.length - 1]?.noi_dung?.trim();
+    const article = parents.find(part => part.loai_thanh_phan === 'Điều');
+    const vehicle = article?.noi_dung?.match(/người điều khiển (xe mô tô|xe ô tô|xe đạp|xe máy chuyên dùng)(?!\p{L})/iu)?.[1];
+    const children = hit.thanhPhanCon || [];
+    const reference = [...parents, hit.thanhPhan].map(citationLabel).filter(Boolean).join(' · ');
+    const name = doc.soHieu ? [doc.loaiVanBan, doc.soHieu].filter(Boolean).join(' ') : 'Văn bản gốc';
+    return <article className="passage">
+        {vehicle && directParent !== article.noi_dung.trim() &&
+            <strong>{vehicle === 'xe mô tô' ? 'Xe mô tô, xe gắn máy' : 'X' + vehicle.slice(1)}</strong>}
+        {tree ? <>
+            <p className="direct-parent"><PartText part={tree.part} /></p>
+            <MatchedParts node={tree} />
+        </> : <>
+            {directParent && <p className="direct-parent"><PartText part={parents.at(-1)} /></p>}
+            <p><PartText part={hit.thanhPhan} /></p>
+        </>}
+        <div className="citation">
+            {reference && <span>{reference}</span>}
+            {doc.id
+                ? <a href={'#van-ban/' + encodeURIComponent(doc.id)} title={doc.tenVanBan}>{name}</a>
+                : <span>{name}</span>}
+            {/^https?:\/\//i.test(doc.url) && (
+                <a className="source-ext" href={doc.url} target="_blank" rel="noreferrer" title="Mở văn bản gốc trên vbpl.vn">
+                    Văn bản gốc <Icon name="external" size={14} />
+                </a>
             )}
-        </section>
-    );
+        </div>
+        <Validity doc={doc} />
+        {children.length > 0 && <details>
+            <summary>Xem chi tiết ({children.length})</summary>
+            {children.map(part => <p key={part.id}><PartText part={part} /></p>)}
+        </details>}
+        <details className="context">
+            <summary>Trích dẫn đầy đủ</summary>
+            <Source doc={doc} />
+            {parents.map(part => <p key={part.id}><PartText part={part} /></p>)}
+        </details>
+        <Feedback feedback={feedback} type="PASSAGE" targetId={hit.thanhPhan.id} position={position} />
+    </article>;
 }
 
-// ==========================================
-// 7. NHẬN DIỆN THỰC THỂ NER
-// ==========================================
+function fold(value) {
+    return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('đ', 'd');
+}
 
-function NerTab() {
-    const [text, setText] = useState('');
-    const [id, setId] = useState('');
-    const [data, setData] = useState(null);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState('');
+function Notice({ request }) {
+    if (request.result?.indexing) return <p role="status">Đang tìm kiếm…</p>;
+    if (request.result?.reconnecting) return <p role="status">Chưa kết nối được với máy chủ. Đang tự thử lại… <button onClick={request.retry}>Thử ngay</button></p>;
+    if (!request.result) return <p role="status">Đang tìm kiếm…</p>;
+    return <p role="alert">Chưa tải được dữ liệu. <button onClick={request.retry}>Thử lại</button></p>;
+}
 
-    async function extractNER() {
-        if (!text.trim()) {
-            setError('Vui lòng nhập nội dung cần nhận diện.');
-            return;
-        }
+function TypeFilter({ documents, value, onChange }) {
+    const types = [...new Set(documents.map(doc => doc.loaiVanBan).filter(Boolean))];
+    return <select aria-label="Loại văn bản" value={value} onChange={event => onChange(event.target.value)}>
+        <option value="">Tất cả loại văn bản</option>
+        {types.map(name => <option key={name}>{name}</option>)}
+    </select>;
+}
 
-        try {
-            setLoading(true);
-            setError('');
-            setData(null);
+function Results({ query, documents }) {
+    const [type, setType] = useState('');
+    const request = useData(query);
+    const feedback = useFeedback(query);
+    const allMatches = documents.filter(doc => fold(doc.soHieu + ' ' + doc.tenVanBan).includes(fold(query)));
+    const matches = allMatches.filter(doc => !type || doc.loaiVanBan === type);
+    const hits = request.result?.data;
+    const filteredHits = Array.isArray(hits)
+        ? groupPassages(hits)
+            .map(group => {
+                const doc = documents.find(item => item.id === group.hit.vanBan?.id);
+                return { ...group, doc };
+            })
+            .filter(({ doc }) => !type || doc?.loaiVanBan === type)
+        : null;
+    const hasAnyRaw = allMatches.length > 0 || (Array.isArray(hits) && hits.length > 0);
+    return <>
+        <div className="heading">
+            <h2 className="results-title">Kết quả cho “{query}”</h2>
+            <TypeFilter documents={documents} value={type} onChange={setType} />
+        </div>
+        {matches.map(doc => <DocumentRow key={doc.id} doc={doc} />)}
+        {!Array.isArray(filteredHits) ? <Notice request={request} /> :
+            <ResultEntities hits={hits}>{filteredHits.map(({ key, hit, tree, doc }, index) => {
+                const source = hit.vanBan ?? {};
+                return <Passage key={key} hit={hit} tree={tree}
+                    feedback={feedback} position={index + 1}
+                    doc={{ ...doc, tenVanBan: source.ten || doc?.tenVanBan, url: source.url || doc?.url }} />;
+            })}</ResultEntities>}
+        {!matches.length && filteredHits?.length === 0 && (
+            <p>{type && hasAnyRaw
+                ? 'Không có kết quả thuộc loại văn bản đã chọn.'
+                : 'Chưa tìm thấy điều luật phù hợp trong các văn bản hiện có.'}</p>
+        )}
+    </>;
+}
 
-            const result = await callApi('/api/ner/extract', {
-                method: 'POST',
-                body: text,
-                textBody: true
-            });
+function Search({ query }) {
+    return <section className="hero">
+        <div className="wrap">
+            <h1>Tra cứu pháp luật</h1>
+            <form role="search" onSubmit={event => {
+                event.preventDefault();
+                const term = event.currentTarget.elements.term.value.trim();
+                if (term) location.hash = 'tim-kiem/' + encodeURIComponent(term);
+            }}>
+                <Icon name="search" size={23} />
+                <input name="term" type="search" defaultValue={query} required pattern=".*\S.*"
+                    aria-label="Từ khóa hoặc số hiệu văn bản" placeholder="Nhập từ khóa, câu hỏi hoặc số hiệu văn bản" />
+                <button>Tìm kiếm</button>
+            </form>
+            <div className="suggestions">Gợi ý
+                {['Vượt đèn đỏ', 'Giấy phép lái xe', 'Kết hôn'].map(term =>
+                    <a key={term} href={'#tim-kiem/' + encodeURIComponent(term)}>{term}</a>)}
+            </div>
+        </div>
+    </section>;
+}
 
-            setData(result);
-        } catch (err) {
-            setError(err.message);
-        } finally {
-            setLoading(false);
-        }
-    }
-
-    async function getNER() {
-        if (!id.trim()) {
-            setError('Vui lòng nhập ID cần tra cứu.');
-            return;
-        }
-
-        try {
-            setLoading(true);
-            setError('');
-            setData(null);
-
-            const result = await callApi(
-                `/api/ner/getNER?id=${encodeURIComponent(id)}`
-            );
-
-            setData(result);
-        } catch (err) {
-            setError(err.message);
-        } finally {
-            setLoading(false);
-        }
-    }
-
-    return (
-        <section className="card">
-            <h2>Nhận diện thực thể NER</h2>
-
-            <label>
-                Nội dung cần nhận diện
-                <textarea
-                    rows="7"
-                    value={text}
-                    onChange={(e) => setText(e.target.value)}
-                    placeholder="Nhập nội dung văn bản pháp luật..."
-                />
-            </label>
-
-            <button onClick={extractNER} disabled={loading}>
-                {loading ? 'Đang xử lý...' : 'Thực hiện nhận diện NER'}
+function Pagination({ page, totalPages, onChange }) {
+    if (totalPages <= 1) return null;
+    const pages = Array.from({ length: totalPages }, (_, i) => i + 1);
+    return <nav className="pagination" aria-label="Phân trang văn bản">
+        <button type="button" className="page-btn" disabled={page <= 1}
+            onClick={() => onChange(page - 1)}>
+            ‹ Trước
+        </button>
+        {pages.map(num => (
+            <button key={num} type="button"
+                className={`page-btn${num === page ? ' active' : ''}`}
+                aria-current={num === page ? 'page' : undefined}
+                onClick={() => onChange(num)}>
+                {num}
             </button>
-
-            <hr />
-
-            <h2>Tra cứu NER theo ID</h2>
-
-            <div className="row">
-                <input
-                    value={id}
-                    onChange={(e) => setId(e.target.value)}
-                    placeholder="Nhập ID"
-                />
-
-                <button onClick={getNER} disabled={loading}>
-                    Tra cứu
-                </button>
-            </div>
-
-            {error && <p className="error">{error}</p>}
-
-            <Result
-                data={data}
-                loading={loading}
-                error=""
-            />
-        </section>
-    );
+        ))}
+        <button type="button" className="page-btn" disabled={page >= totalPages}
+            onClick={() => onChange(page + 1)}>
+            Sau ›
+        </button>
+    </nav>;
 }
 
-// ==========================================
-// 8. KIỂM TRA NEO4J
-// ==========================================
+function Library({ request, home }) {
+    const [type, setType] = useState('');
+    const [page, setPage] = useState(1);
+    const pageSize = 5;
+    const documents = request.result?.data || [];
+    const byType = documents.filter(doc => !type || doc.loaiVanBan === type);
+    const totalPages = Math.max(1, Math.ceil(byType.length / pageSize));
+    const currentPage = Math.min(page, totalPages);
+    const filtered = byType.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
-function Neo4jTab() {
-    const [data, setData] = useState(null);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState('');
-
-    async function checkNeo4j() {
-        try {
-            setLoading(true);
-            setError('');
-
-            const result = await callApi('/api/neo4j/check');
-
-            setData(result);
-        } catch (err) {
-            setError(err.message);
-        } finally {
-            setLoading(false);
-        }
+    function handleTypeChange(nextType) {
+        setType(nextType);
+        setPage(1);
     }
 
-    useEffect(() => {
-        checkNeo4j();
-    }, []);
+    function handlePageChange(nextPage) {
+        setPage(nextPage);
+        document.querySelector('.list')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
 
-    return (
-        <section className="card">
-            <h2>Kiểm tra kết nối Neo4j</h2>
-
-            <p className="muted">
-                Kiểm tra trạng thái kết nối giữa hệ thống và cơ sở dữ liệu Neo4j.
-            </p>
-
-            <button onClick={checkNeo4j} disabled={loading}>
-                {loading ? 'Đang kiểm tra...' : 'Kiểm tra lại'}
-            </button>
-
-            <div style={{ marginTop: 20 }}>
-                <Result
-                    data={data}
-                    loading={loading}
-                    error={error}
-                />
+    return <>
+        <div className="heading">
+            <h2>Văn bản pháp luật</h2>
+            <div className="heading-actions">
+                <TypeFilter documents={documents} value={type} onChange={handleTypeChange} />
+                {home && <a href="#van-ban">Xem tất cả <Icon name="arrow" size={17} /></a>}
             </div>
-        </section>
-    );
+        </div>
+        {!request.result?.data ? <Notice request={request} /> :
+            filtered.length ? <>
+                {filtered.map(doc => <DocumentRow key={doc.id} doc={doc} />)}
+                <Pagination page={currentPage} totalPages={totalPages} onChange={handlePageChange} />
+            </> : <p>Chưa có văn bản.</p>}
+    </>;
 }
 
-// ==========================================
-// 9. TRANG CHỦ
-// ==========================================
-
-function HomeTab({ onNavigate }) {
-    const [keyword, setKeyword] = useState('');
-    const [results, setResults] = useState(null);
-    const [searchLoading, setSearchLoading] = useState(false);
-    const [searchError, setSearchError] = useState('');
-
-    const [documents, setDocuments] = useState([]);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState('');
-
-    async function loadLatest() {
-        try {
-            setLoading(true);
-            setError('');
-
-            const data = await callApi(
-                '/api/Article?trang=0&soLuong=5'
-            );
-
-            setDocuments(data?.content ?? []);
-        } catch (err) {
-            setError(err.message);
-        } finally {
-            setLoading(false);
-        }
-    }
-
+export default function App() {
+    const [hash, setHash] = useState(location.hash);
+    const library = useData('');
     useEffect(() => {
-        loadLatest();
+        function navigate() {
+            setHash(location.hash);
+            window.scrollTo(0, 0);
+        }
+        window.addEventListener('hashchange', navigate);
+        return () => window.removeEventListener('hashchange', navigate);
     }, []);
-
-    async function search(event) {
-        event.preventDefault();
-
-        if (!keyword.trim()) {
-            setSearchError('Vui lòng nhập từ khóa cần tìm.');
-            return;
-        }
-
-        try {
-            setSearchLoading(true);
-            setSearchError('');
-            setResults(null);
-
-            const data = await callApi(
-                `/api/Find?q=${encodeURIComponent(keyword)}&k=5`
-            );
-
-            setResults(data);
-        } catch (err) {
-            setSearchError(err.message);
-        } finally {
-            setSearchLoading(false);
-        }
+    const isDocDetail = hash.startsWith('#van-ban/');
+    const detailId = isDocDetail ? (() => {
+        try { return decodeURIComponent(hash.slice(9)); } catch { return ''; }
+    })() : '';
+    const page = (hash === '#van-ban' || isDocDetail) ? '#van-ban' : '#tra-cuu';
+    let query = '';
+    if (hash.startsWith('#tim-kiem/')) {
+        try { query = decodeURIComponent(hash.slice(10)); } catch { query = ''; }
     }
-
-    return (
-        <>
-            <section className="hero">
-                <div className="hero-content">
-                    <span className="hero-label">
-                        HỆ THỐNG TRA CỨU DỮ LIỆU PHÁP LUẬT
-                    </span>
-
-                    <h2>CONTEXTUALLAW</h2>
-
-                    <p>
-                        Tra cứu, tìm kiếm và khai thác thông tin văn bản pháp luật.
-                    </p>
-
-                    <form className="home-search" onSubmit={search}>
-                        <input
-                            value={keyword}
-                            onChange={(e) => setKeyword(e.target.value)}
-                            placeholder="Nhập từ khóa pháp luật bạn muốn tìm..."
-                        />
-
-                        <button type="submit" disabled={searchLoading}>
-                            {searchLoading ? 'Đang tìm...' : 'Tìm kiếm'}
-                        </button>
-                    </form>
-
-                    <p className="search-note">
-                        Nhập từ khóa để bắt đầu tra cứu.
-                    </p>
-                </div>
-            </section>
-
-            <div className="home-layout">
-                <section className="card">
-                    <h2>Kết quả tìm kiếm</h2>
-
-                    {searchError && (
-                        <p className="error">{searchError}</p>
-                    )}
-
-                    {searchLoading && (
-                        <p className="muted">Đang tìm kiếm...</p>
-                    )}
-
-                    {!searchLoading && !searchError && results === null && (
-                        <p className="muted">
-                            Nhập từ khóa phía trên để bắt đầu tra cứu.
-                        </p>
-                    )}
-
-                    {results !== null && (
-                        <FindResults data={results} />
-                    )}
-                </section>
-
-                <aside className="card quick-card">
-                    <h2>Truy cập nhanh</h2>
-
-                    <button onClick={() => onNavigate('article')}>
-                        Quản lý văn bản
-                    </button>
-
-                    <button onClick={() => onNavigate('find')}>
-                        Tìm kiếm pháp luật
-                    </button>
-
-                    <button onClick={() => onNavigate('ner')}>
-                        Nhận diện thực thể NER
-                    </button>
-
-                    <button onClick={() => onNavigate('neo4j')}>
-                        Kiểm tra Neo4j
-                    </button>
-                </aside>
-            </div>
-
-            <section className="card recent-card">
-                <div className="section-heading">
-                    <h2>Văn bản pháp luật mới nhất</h2>
-
-                    <button
-                        type="button"
-                        onClick={loadLatest}
-                        disabled={loading}
-                    >
-                        {loading ? 'Đang tải...' : 'Làm mới'}
-                    </button>
-                </div>
-
-                {error && <p className="error">{error}</p>}
-
-                {loading && documents.length === 0 ? (
-                    <p className="muted">Đang tải văn bản từ hệ thống...</p>
-                ) : documents.length > 0 ? (
-                    <div className="table-wrap">
-                        <table>
-                            <thead>
-                            <tr>
-                                <th>STT</th>
-                                <th>Số hiệu</th>
-                                <th>Tên văn bản</th>
-                                <th>Loại văn bản</th>
-                                <th>Cơ quan ban hành</th>
-                            </tr>
-                            </thead>
-
-                            <tbody>
-                            {documents.map((item, index) => (
-                                <tr key={item.id ?? index}>
-                                    <td>{index + 1}</td>
-                                    <td>{item.soHieu ?? ''}</td>
-                                    <td>{item.tenVanBan ?? ''}</td>
-                                    <td>{item.loaiVanBan ?? ''}</td>
-                                    <td>{item.coQuanBanHanh ?? ''}</td>
-                                </tr>
-                            ))}
-                            </tbody>
-                        </table>
-                    </div>
+    const documents = library.result?.data || [];
+    const activeDoc = detailId ? documents.find(item => item.id === detailId) : null;
+    return <>
+        <header><div className="wrap">
+            <a className="brand" href="#tra-cuu"><Icon name="scales" size={33} />ContextualLaw</a>
+            <nav>
+                {Object.entries({'#tra-cuu': 'Tra cứu', '#van-ban': 'Văn bản'}).map(([url, name]) =>
+                    <a key={url} href={url} aria-current={page === url ? 'page' : undefined}>
+                        {name}
+                    </a>)}
+            </nav>
+        </div></header>
+        <main>
+            {page === '#tra-cuu' && <Search key={query} query={query} />}
+            <section className="wrap list">
+                {isDocDetail && library.result?.reconnecting ? <Notice request={library} /> : isDocDetail ? (
+                    <DocumentDetail
+                        getData={getData}
+                        key={detailId}
+                        doc={activeDoc}
+                        loading={!library.result}
+                        error={Boolean(library.result?.error)}
+                        onRetry={library.retry}
+                    />
+                ) : query ? (
+                    <Results key={query} query={query} documents={documents} />
                 ) : (
-                    !error && (
-                        <p className="muted">
-                            Hiện chưa có văn bản để hiển thị.
-                        </p>
-                    )
+                    <Library key={page} home={page === '#tra-cuu'} request={library} />
                 )}
             </section>
-        </>
-    );
+        </main>
+    </>;
 }
-
-// ==========================================
-// 10. DANH SÁCH MENU
-// ==========================================
-
-const TABS = [
-    { key: 'home', label: 'TRANG CHỦ' },
-    { key: 'article', label: 'VĂN BẢN' },
-    { key: 'find', label: 'TÌM KIẾM' },
-    { key: 'ner', label: 'NER' },
-    { key: 'neo4j', label: 'NEO4J' }
-];
-
-// ==========================================
-// 11. COMPONENT APP CHÍNH
-// ==========================================
-
-function App() {
-    const [tab, setTab] = useState('home');
-
-    function renderContent() {
-        switch (tab) {
-            case 'home':
-                return <HomeTab onNavigate={setTab} />;
-
-            case 'article':
-                return <ArticleTab />;
-
-            case 'find':
-                return <FindTab />;
-
-            case 'ner':
-                return <NerTab />;
-
-            case 'neo4j':
-                return <Neo4jTab />;
-
-            default:
-                return <HomeTab onNavigate={setTab} />;
-        }
-    }
-
-    return (
-        <div className="website">
-            <header className="site-header">
-                <div className="header-inner">
-                    <div className="brand">
-                        <div className="brand-icon">⚖</div>
-
-                        <div>
-                            <h1>CONTEXTUALLAW</h1>
-                            <p>HỆ THỐNG CƠ SỞ DỮ LIỆU PHÁP LUẬT</p>
-                        </div>
-                    </div>
-                </div>
-            </header>
-
-            <nav className="main-nav">
-                <div className="nav-inner">
-                    {TABS.map((item) => (
-                        <button
-                            key={item.key}
-                            className={
-                                tab === item.key
-                                    ? 'nav-item active'
-                                    : 'nav-item'
-                            }
-                            onClick={() => setTab(item.key)}
-                        >
-                            {item.label}
-                        </button>
-                    ))}
-                </div>
-            </nav>
-
-            <main className="container">
-                {renderContent()}
-            </main>
-
-            <footer className="site-footer">
-                <h3>CONTEXTUALLAW</h3>
-
-                <p>
-                    Hệ thống hỗ trợ tra cứu và khai thác dữ liệu pháp luật
-                </p>
-
-                <p>© 2026 ContextualLaw</p>
-            </footer>
-        </div>
-    );
-}
-
-export default App;

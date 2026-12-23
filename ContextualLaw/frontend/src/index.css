@@ -1,25 +1,15 @@
-
-* {
-  box-sizing: border-box;
-}
-
-html {
-  scroll-behavior: smooth;
-}
-
+* { box-sizing: border-box; }
 body {
   margin: 0;
-  min-width: 320px;
-  font-family: "Segoe UI", Arial, sans-serif;
-  background: #f4f1f2;
-  color: #333;
+  font: 16px/1.55 "Segoe UI", Arial, sans-serif;
+  color: #25242b;
+  --wine: #8c2637;
+  --line: #e9e4df;
 }
-
-#root {
-  width: 100%;
-  min-height: 100vh;
-}
-
-button, input, textarea {
-  font-family: inherit;
-}
+button, input, select { font: inherit; color: inherit; }
+button, select { cursor: pointer; }
+button { border: 0; background: none; padding: 0; color: var(--wine); }
+a { text-decoration: none; color: inherit; }
+svg { flex: none; }
+h1, h2 { margin: 0; font-family: Georgia, "Times New Roman", serif; line-height: 1.22; overflow-wrap: anywhere; }
+:focus-visible { outline: 3px solid #ad6d39; outline-offset: 3px; }

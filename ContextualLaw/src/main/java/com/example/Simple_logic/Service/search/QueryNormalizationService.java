@@ -32,7 +32,6 @@ public class QueryNormalizationService {
         this.normalizeUrl = normalizeUrl;
     }
 
-    /** Chỉ kích hoạt Factotum khi câu thiếu dấu (<8% chữ cái có dấu) hoặc có dấu hiệu gõ Telex thô. */
     public static boolean needsFactotum(String query) {
         if (query == null || query.isBlank()) {
             return false;
@@ -57,7 +56,6 @@ public class QueryNormalizationService {
         return false;
     }
 
-    /** Chuẩn hóa ngầm câu truy vấn qua Python Factotum (Smart+); fallback về câu gốc nếu lỗi hoặc tắt. */
     public String normalizeForSearch(String query) {
         if (!enabled || query == null || query.isBlank()) {
             return query;

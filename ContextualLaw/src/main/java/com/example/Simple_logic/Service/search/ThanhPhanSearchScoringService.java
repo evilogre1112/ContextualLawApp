@@ -46,7 +46,7 @@ public class ThanhPhanSearchScoringService {
             }
         }       
         for (ThanhPhan candidate : context.candidates()) {
-            double scoreThis = Vvec.cosineSimilarity(
+            double scoreThis = candidate.getEmbeddingGoc() == null ? 0.0 : Vvec.cosineSimilarity(
                     candidate.getEmbeddingGoc(), embeddingTimKiem);
             String parentId = cayThanhPhanCache.getParentId(candidate.getId());
             ThanhPhan parent = parentId != null ? parentById.get(parentId) : null;

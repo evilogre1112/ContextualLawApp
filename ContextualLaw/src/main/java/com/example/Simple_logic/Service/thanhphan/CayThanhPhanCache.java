@@ -15,7 +15,6 @@ import com.example.Simple_logic.DAO.ThanhPhanRepo;
 import com.example.Simple_logic.DTO.QuanHe;
 import com.example.Simple_logic.Entity.ThanhPhan;
 
-import jakarta.annotation.PostConstruct;
 
 @Component
 public class CayThanhPhanCache {
@@ -27,7 +26,6 @@ public class CayThanhPhanCache {
     public CayThanhPhanCache(ThanhPhanRepo repo) { this.thanhPhanRepo = repo; }
 
     // Tải lại ánh xạ thành phần cha-con và danh sách thành phần vào bộ nhớ đệm.
-    @PostConstruct
     public void reload() {
         Map<String, List<String>> m = new HashMap<>();
         Map<String, String> p = new HashMap<>();

@@ -11,13 +11,16 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.example.Simple_logic.DTO.ThanhPhanFullResponse;
 import com.example.Simple_logic.Service.search.ThanhPhanSearchService;
+import com.example.Simple_logic.Service.search.SearchIndexSyncService;
 
 @RestController 
 @RequestMapping ("/api/Find")
 public class FindApi {
     private final ThanhPhanSearchService thanhPhanService;
     
-    public FindApi(ThanhPhanSearchService thanhPhanService) {
+    private final SearchIndexSyncService index;
+    public FindApi(ThanhPhanSearchService thanhPhanService, SearchIndexSyncService index) {
+        this.index = index;
         this.thanhPhanService = thanhPhanService;
     }
 
@@ -27,6 +30,9 @@ public class FindApi {
             @RequestParam String q,
             @RequestParam(defaultValue = "5") int k) {
 
+        if (!index.isReady()) {
+            return ResponseEntity.status(503).header("Retry-After", "10").build();
+        }
         return ResponseEntity.ok(thanhPhanService.search(q, k));
     }
     

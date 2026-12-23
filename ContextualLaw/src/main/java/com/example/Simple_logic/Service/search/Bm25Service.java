@@ -1,6 +1,7 @@
 package com.example.Simple_logic.Service.search;
 
 import java.util.ArrayList;
+import java.text.Normalizer;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -13,14 +14,16 @@ import com.example.Simple_logic.Config.SearchConfig;
 import com.example.Simple_logic.Entity.ThanhPhan;
 import com.example.Simple_logic.Service.thanhphan.CayThanhPhanCache;
 
-import jakarta.annotation.PostConstruct;
 
 import java.util.regex.Matcher;
 
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Value;
 
 @Service
 public class Bm25Service {
+    @Value("${LAW_SEARCH_RRF:true}")
+    private boolean useRrf;
     private final CayThanhPhanCache cayThanhPhanCache;
     private volatile Bm25Snapshot snapshot = new Bm25Snapshot(Map.of(), Map.of(), Map.of(), 1.0);
     
@@ -43,13 +46,18 @@ public class Bm25Service {
         List<String> tokens = new ArrayList<>();
         Matcher matcher = SearchConfig.BM25_TOKEN_REGEX.matcher(text.toLowerCase(Locale.ROOT));
         while (matcher.find()) {
-            tokens.add(matcher.group());
+            String word = matcher.group();
+            if (useRrf) {
+                word = Normalizer.normalize(word, Normalizer.Form.NFD)
+                        .replaceAll("\\p{M}+", "").replace('đ', 'd');
+                if (!tokens.isEmpty()) tokens.add(tokens.get(tokens.size() - 1) + "_" + word);
+            }
+            tokens.add(word);
         }
         return tokens;
     }
 
     /** Dựng lại toàn bộ chỉ mục BM25 trong RAM từ dữ liệu cache hiện tại. */
-    @PostConstruct
     public void rebuild(){
         Collection<ThanhPhan> nodes = cayThanhPhanCache.getAllThanhPhan();
         if(nodes.isEmpty()){
@@ -91,18 +99,57 @@ public class Bm25Service {
             double val = Math.log((n-freq+0.5)/(freq + 0.5) + 1.0);
             idf.put(entry.getKey(),val);
         }
-        this.snapshot = new Bm25Snapshot(tfById, docLenById, idf, avgdl) ;     
+        this.snapshot = new Bm25Snapshot(tfById, docLenById, idf, avgdl);
+    }
 
+    /** Tìm top-N thành phần theo BM25 trên toàn bộ chỉ mục trong RAM. */
+    public List<Map.Entry<String, Double>> topK(List<String> queryTokens, int n) {
+        if (queryTokens == null || queryTokens.isEmpty() || n <= 0) {
+            return List.of();
+        }
+        Bm25Snapshot snap = this.snapshot;
+        java.util.PriorityQueue<Map.Entry<String, Double>> heap =
+                new java.util.PriorityQueue<>(Map.Entry.comparingByValue());
+        for (String id : snap.tfById().keySet()) {
+            double s = score(snap, queryTokens, id);
+            if (useRrf && s > 0) {
+                String parent = cayThanhPhanCache.getParentId(id);
+                double weight = 0.45;
+                for (int depth = 0; parent != null && depth < 2; depth++) {
+                    var node = cayThanhPhanCache.getThanhPhan(parent);
+                    if (node == null || !("Khoản".equals(node.getLoaithanhphan())
+                            || "Điều".equals(node.getLoaithanhphan()))) break;
+                    s += weight * score(snap, queryTokens, parent);
+                    weight *= 0.8;
+                    parent = cayThanhPhanCache.getParentId(parent);
+                }
+            }
+            if (s <= 0.0) {
+                continue;
+            }
+            if (heap.size() < n) {
+                heap.add(Map.entry(id, s));
+            } else if (s > heap.peek().getValue()) {
+                heap.poll();
+                heap.add(Map.entry(id, s));
+            }
+        }
+        List<Map.Entry<String, Double>> out = new ArrayList<>(heap);
+        out.sort(Map.Entry.<String, Double>comparingByValue().reversed());
+        return out;
     }
 
      /** Tính điểm BM25 giữa truy vấn đã tách từ và một thành phần theo id. */
     public double score(List<String> queryTokens, String tpId) {
+        return score(snapshot, queryTokens, tpId);
+    }
+
+    private static double score(Bm25Snapshot snap, List<String> queryTokens, String tpId) {
         if (queryTokens == null || queryTokens.isEmpty() || tpId == null) {
             return 0.0;
         }
         double K1 = SearchConfig.BM25_K1;
         double B = SearchConfig.BM25_B;
-        Bm25Snapshot snap = this.snapshot;
         Map<String, Integer> docTf = snap.tfById().get(tpId);
         Integer dl = snap.docLenById().get(tpId);
         if (docTf == null || dl == null || dl == 0) {
